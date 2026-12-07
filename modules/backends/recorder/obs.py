@@ -4,7 +4,7 @@
 import logging
 import os
 import threading
-from . import Action
+from . import Action, PresenterPosition
 from dataclasses import dataclass
 from enum import Enum
 from obswebsocket import obsws, requests, events
@@ -26,6 +26,8 @@ class ObsCommand(Enum):
     GET_RECORD_STATUS = "GetRecordStatus"
     GET_SCENE_COLLECTIONS = "GetSceneCollections"
     GET_SCENE_ITEM_ID = "GetSceneItemId"
+    GET_SCENE_ITEM_TRANSFORM = "GetSceneItemTransform"
+    GET_VIDEO_SETTINGS = "GetVideoSettings"
     OPEN_PROJECTOR = "OpenVideoMixProjector"
     SET_PREVIEW_SCENE = "SetPreviewScene"
     SET_PROFILE = "SetCurrentProfile"
@@ -33,6 +35,7 @@ class ObsCommand(Enum):
     SET_RECORD_DIRECTORY = "SetRecordDirectory"
     SET_SCENE_COLLECTION = "SetCurrentSceneCollection"
     SET_SCENE_ITEM_ENABLED = "SetSceneItemEnabled"
+    SET_SCENE_ITEM_TRANSFORM = "SetSceneItemTransform"
     SET_SOURCE_FILTER = "SetSourceFilter"
     START_RECORD = "StartRecord"
     STOP_RECORD = "StopRecord"
@@ -60,9 +63,9 @@ class ObsRecorder:
     """
 
     def __init__(self, manager: "RecorderManager", config):
-
         self._PROFILE_NAME = config.profile
         self._SCENE_COLLECTION_NAME = config.scene_collection
+        self._presenter_position: PresenterPosition | None = None
         self.port = 4455
         self.pwd = config.password
         self.host = config.ip
@@ -74,7 +77,7 @@ class ObsRecorder:
                             on_disconnect=self._on_disconnect)
         self.connected = False
         self.id_decklink_static = 0
-        self.id_decklink_pp = 0
+        self.id_decklink_pp: int | None = None
         self.id_outro_en = 0
         self.id_outro_nl = 0
         self.manager = manager
@@ -121,6 +124,7 @@ class ObsRecorder:
             )
 
     def _on_connect(self, obj):
+        self.id_decklink_pp = None
         self.connected = True
 
         try:
@@ -155,6 +159,7 @@ class ObsRecorder:
     def _on_disconnect(self, obj):
         self.manager.route_call("gui_manager", "log_record_activity", "Disconnected")
         self.connected = False
+        self.id_decklink_pp = None
         logger.info("OBS : disconnected from OBS.")
 
         try:
@@ -274,7 +279,12 @@ class ObsRecorder:
                     {"scene": "Record-PP", "source": "Decklink"}
                 )
             )
-            self.id_decklink_pp = response.data.get("sceneItemId")
+            self.id_decklink_pp = (
+                response.data.get("sceneItemId") if response.status else None
+            )
+
+            if self.id_decklink_pp is None:
+                logger.warning("OBS : Decklink scene item ID unavailable")
         except Exception:
             logger.warning("OBS : can't get Decklink scene item ID")
 
@@ -302,6 +312,11 @@ class ObsRecorder:
             logger.warning("OBS : can't get Outro-NL scene item ID")
 
         self.set_language(self.manager.language)
+
+        if self.id_decklink_pp is not None:
+            self.manager.route_call(
+                "presentation_manager", "reapply_presenter_position"
+            )
 
         self.manager.set_action(Action.IDLE)
 
@@ -399,6 +414,13 @@ class ObsRecorder:
                     sceneName=p["scene"],
                     sourceName=p["source"]
                 )
+            case ObsCommand.GET_SCENE_ITEM_TRANSFORM:
+                return requests.GetSceneItemTransform(
+                    sceneName=p["scene"],
+                    sceneItemId=p["sceneItemId"]
+                )
+            case ObsCommand.GET_VIDEO_SETTINGS:
+                return requests.GetVideoSettings()
             case ObsCommand.OPEN_PROJECTOR:
                 return requests.OpenVideoMixProjector(
                     videoMixType=p["videoMixType"],
@@ -421,6 +443,12 @@ class ObsRecorder:
                     sceneName=p["scene"],
                     sceneItemId=p["sceneItemId"],
                     sceneItemEnabled=p["enabled"]
+                )
+            case ObsCommand.SET_SCENE_ITEM_TRANSFORM:
+                return requests.SetSceneItemTransform(
+                    sceneName=p["scene"],
+                    sceneItemId=p["sceneItemId"],
+                    sceneItemTransform=p["sceneItemTransform"]
                 )
             case ObsCommand.SET_SOURCE_FILTER:
                 return requests.SetSourceFilterEnabled(
@@ -495,6 +523,120 @@ class ObsRecorder:
                         "enabled": False
                     }
                 )
+            )
+
+    def request_position(self, pos: PresenterPosition):
+        """
+        Put the Decklink scene item in a certain position
+
+        This only applies to the PowerPoint/Presentation mode,
+        so the user can choose different positions where they
+        will appear in the video frame.
+
+        When set to PresenterPosition:OFF, the camera will be
+        moved off-screen; we can't simply turn the visibility off
+        because that would mute the sound. Enabling/disabling
+        the source also has a slight delay while changing the
+        transform happens instantly.
+
+        TODO: fallback values are now hardcoded to 1920x1080 resoltion;
+        use values from config.cfg instead.
+        """
+        logger.info(f"OBS : set presenter position to {pos.value}")
+
+        self._presenter_position = pos
+
+        scene_item_id = self.id_decklink_pp
+        if not self.connected or scene_item_id is None:
+            return
+
+        # Get current info
+        result = self._safe_call(
+            ObsRequest(
+                ObsCommand.GET_SCENE_ITEM_TRANSFORM,
+                {
+                    "scene": "Record-PP",
+                    "sceneItemId": scene_item_id
+                }
+            )
+        )
+
+        if not result.status:
+            logger.error("OBS : can't retrieve tranform data for "
+                f"scene item with id: {scene_item_id}")
+            return
+
+        if result.data["sceneItemTransform"]["sourceWidth"] is not None:
+            source_width = result.data["sceneItemTransform"]["sourceWidth"]
+        else:
+            source_width = 1920
+
+        if result.data["sceneItemTransform"]["sourceHeight"] is not None:
+            source_height = result.data["sceneItemTransform"]["sourceHeight"]
+        else:
+            source_height = 1080
+
+        result = self._safe_call(ObsRequest(ObsCommand.GET_VIDEO_SETTINGS, {}))
+
+        if not result.status:
+            logger.error("OBS : can't retrieve video settings")
+            return
+
+        if result.data["baseWidth"] is not None:
+            base_width = result.data["baseWidth"]
+        else:
+            base_width = 1920
+
+        if result.data["baseHeight"] is not None:
+            base_height = result.data["baseHeight"]
+        else:
+            base_height = 1080
+
+        if pos == PresenterPosition.CENTER:
+            scale_x = 0.75
+            scale_y = 0.75
+        else:
+            scale_x = 1024 / 1920
+            scale_y = 576 / 1080
+
+        scene_item_width = source_width * scale_x
+        scene_item_height = source_height * scale_y
+
+        # Set the new position
+        transform = {
+            "positionX": 0,
+            "positionY": base_height - scene_item_height / 2,
+            "scaleX": scale_x,
+            "scaleY": scale_y
+        }
+
+        offset = 0.25 * scene_item_width
+
+        match pos:
+            case PresenterPosition.LEFT:
+                transform["positionX"] = scene_item_width / 2 - offset
+            case PresenterPosition.CENTER:
+                transform["positionX"] = base_width / 2
+            case PresenterPosition.RIGHT:
+                transform["positionX"] = base_width - scene_item_width / 2 + offset
+            case PresenterPosition.OFF:
+                transform["positionX"] = base_width + scene_item_width / 2 + offset
+
+        result = self._safe_call(
+            ObsRequest(
+                ObsCommand.SET_SCENE_ITEM_TRANSFORM,
+                {
+                    "scene": "Record-PP",
+                    "sceneItemId": scene_item_id,
+                    "sceneItemTransform": transform
+                }
+            )
+        )
+        if result.status:
+            # Received confirmation that action was successful.
+            # Inform PresentationManager about this.
+            self.manager.route_call(
+                "presentation_manager", "update_presenter_position", pos
             )
 
     def request_record(self):
@@ -685,7 +827,7 @@ class ObsRecorder:
                 self._safe_call(
                     ObsRequest(
                         ObsCommand.SET_PREVIEW_SCENE,
-                        {"scene": "Ultimatte-BG-Yellow"}
+                        {"scene": "Ultimatte-BG-PowerPoint"}
                     )
                 )
             case 4:
