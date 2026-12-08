@@ -125,7 +125,9 @@ class StreamDeck(ControlPanel):
             self.connected = True
             self.websocket = websocket
             # Set debug overlay text to 'connected'
-            self.route_call("gui_manager", "update_debug_text", 1, True)
+            self.manager.route_call(
+                "gui_manager", "update_debug_text", 1, True
+            )
 
         logger.info("StreamDeck : listening to messages from "
                 + f"SD plugin (from thread {id})")
