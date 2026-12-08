@@ -63,7 +63,6 @@ class StreamDeck(ControlPanel):
             ) as server:
                 logger.info("StreamDeck : Websocket server running "
                             + f"on port {self.port}")
-                self.manager.route_call("gui_manager", "update_debug_text", 1, True)
                 self.server = server
                 server.serve_forever()
                 logger.info(
@@ -125,6 +124,8 @@ class StreamDeck(ControlPanel):
             # Claim the "active client" slot
             self.connected = True
             self.websocket = websocket
+            # Set debug overlay text to 'connected'
+            self.route_call("gui_manager", "update_debug_text", 1, True)
 
         logger.info("StreamDeck : listening to messages from "
                 + f"SD plugin (from thread {id})")
