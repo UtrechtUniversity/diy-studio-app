@@ -75,8 +75,8 @@ class Workflow:
         self.actions = actions
 
 
-class WorkflowExecution:
-    """Specific workflow execution instances can be made from this"""
+class WorkflowRun:
+    """Track one run of a workflow."""
     def __init__(self, manager, workflow, on_complete=None):
         self.active = False
         self.manager = manager
@@ -84,11 +84,11 @@ class WorkflowExecution:
         self.workflow = workflow
         self.result = None
         self._pending_actions = workflow.actions.copy()
-        self._current_execution = None
+        self._current_action_run = None
 
     def advance(self):
         """Queue the next action when no action is outstanding."""
-        if not self.active or self._current_execution is not None:
+        if not self.active or self._current_action_run is not None:
             return
 
         if not self._pending_actions:
@@ -100,21 +100,21 @@ class WorkflowExecution:
 
         request = self._pending_actions.pop(0)
 
-        self._current_execution = self.manager.queue(
+        self._current_action_run = self.manager.queue(
             request.key,
             params=request.params,
             workflow=self
         )
 
-    def on_action_complete(self, execution, result):
+    def on_action_complete(self, action_run, result):
         """Advance after success, or stop after failure."""
         if not self.active:
             return
 
-        if execution is not self._current_execution:
+        if action_run is not self._current_action_run:
             return
 
-        self._current_execution = None
+        self._current_action_run = None
 
         if not result.success:
             self.manager._finish_workflow(self, result)
@@ -126,7 +126,7 @@ class WorkflowExecution:
 @dataclass
 class ActionResult:
     success: bool = False
-    workflow: WorkflowExecution | None = None
+    workflow: WorkflowRun | None = None
     error: str | None = None
 
 
@@ -153,10 +153,10 @@ class Action:
               self.handlers.pop(registration)
 
 
-class ActionExecution:
-    """Individual execution instances of an action.
+class ActionRun:
+    """Track one run of an action.
 
-    Every time an action is triggered, an ActionExecution is created
+    Every time an action is triggered, an ActionRun is created
     to track progress of this specific action call. Note that while
     self.required_params in class Action is a list with strings,
     self.params here needs to be a dictionary with the parameter
@@ -224,7 +224,7 @@ class ActionExecution:
     def finalize(self, result):
         # Runs when all registered methods have returned,
         # possible cleanup can happen here
-        self.action.manager.on_execution_finished(self, result)
+        self.action.manager.on_action_run_finished(self, result)
 
     def on_complete(self, handler_id, result):
         """Accept a handler's completion from any thread."""
@@ -313,44 +313,44 @@ class ActionManager:
                 ]
             )
 
-    def _finish_execution(self, execution, result):
+    def _finish_action_run(self, action_run, result):
         """Record completion and notify the workflow on the GUI thread."""
-        if execution not in self._running:
+        if action_run not in self._running:
             # Ignore duplicate or late completion notifications.
             return
 
-        self._running.remove(execution)
-        execution.active = False
-        execution.result = result
+        self._running.remove(action_run)
+        action_run.active = False
+        action_run.result = result
 
-        if execution.workflow is not None:
-            execution.workflow.on_action_complete(execution, result)
+        if action_run.workflow is not None:
+            action_run.workflow.on_action_complete(action_run, result)
 
-    def _finish_workflow(self, execution, result):
+    def _finish_workflow(self, workflow_run, result):
         """Record completion and release the workflow on the GUI thread."""
-        if execution not in self._active_workflows:
+        if workflow_run not in self._active_workflows:
             return
 
-        self._active_workflows.remove(execution)
-        execution.active = False
-        execution.result = result
+        self._active_workflows.remove(workflow_run)
+        workflow_run.active = False
+        workflow_run.result = result
 
-        if execution.on_complete is not None:
-            execution.on_complete(result)
+        if workflow_run.on_complete is not None:
+            workflow_run.on_complete(result)
 
-    def _start_execution(self, execution):
-        """Start an execution on the GUI thread without waiting for it."""
-        self._running.add(execution)
-        execution.active = True
+    def _start_action_run(self, action_run):
+        """Start an action run on the GUI thread and return promptly."""
+        self._running.add(action_run)
+        action_run.active = True
 
         try:
-            execution.start()
+            action_run.start()
         except Exception:
             # Validation and handler failures should normally be handled
             # inside start(); this also catches unexpected startup
             # failures.
-            self._finish_execution(
-                execution,
+            self._finish_action_run(
+                action_run,
                 ActionResult(
                     success=False,
                     error="Action could not be started"
@@ -359,8 +359,8 @@ class ActionManager:
 
     def _start_workflow(self, workflow, on_complete=None):
         """Start a workflow on the GUI thread, unless already active."""
-        for execution in self._active_workflows:
-            if execution.workflow is workflow:
+        for workflow_run in self._active_workflows:
+            if workflow_run.workflow is workflow:
                 # Workflow is already running.
                 if on_complete is not None:
                     on_complete(ActionResult(
@@ -369,38 +369,38 @@ class ActionManager:
                     ))
                 return
 
-        execution = WorkflowExecution(
+        workflow_run = WorkflowRun(
             manager=self,
             workflow=workflow,
             on_complete=on_complete
         )
-        execution.active = True
-        self._active_workflows.append(execution)
-        execution.advance()
+        workflow_run.active = True
+        self._active_workflows.append(workflow_run)
+        workflow_run.advance()
 
     def get_property(self, key):
         """Read a registered property's current value on the GUI thread."""
         return self.registered_properties[key]()
 
-    def on_execution_finished(self, execution, result):
+    def on_action_run_finished(self, action_run, result):
         """Submit a final result from any thread."""
-        self._queue_task(self._finish_execution, execution, result)
+        self._queue_task(self._finish_action_run, action_run, result)
 
-    def queue(self, key, params=None, workflow=None) -> ActionExecution:
-        """Submit an action for execution on the GUI thread."""
+    def queue(self, key, params=None, workflow=None) -> ActionRun:
+        """Queue an action to run on the GUI thread."""
         action = self.actions.get(key)
 
         if action is None:
             raise ValueError(f"Unknown action: {key}")
 
-        execution = ActionExecution(
+        action_run = ActionRun(
             action,
             params if params is not None else {},
             workflow
         )
 
-        self._queue_task(self._start_execution, execution)
-        return execution
+        self._queue_task(self._start_action_run, action_run)
+        return action_run
 
     def register_method(self, manager, method, key):
         """Add a method to the list of an Action's registers."""

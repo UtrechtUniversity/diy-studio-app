@@ -35,20 +35,20 @@ class FakeGuiQueue:
 def test_workflow_waits_without_blocking_independent_actions():
     """Wait for workflow completion while allowing independent actions."""
     gui = FakeGuiQueue()
-    manager = ActionManager(workflows=[], queue_task=gui.queue_task)
+    manager = ActionManager(queue_task=gui.queue_task)
 
     started = []
     callbacks = {}
 
-    def handler(newstate, on_complete):
-        started.append(newstate)
-        callbacks[newstate] = on_complete
+    def handler(page, on_complete):
+        started.append(page)
+        callbacks[page] = on_complete
 
-    manager.register_method(None, handler, "gui.change_state")
+    manager.register_method(None, handler, "gui.page.enter")
 
     workflow = Workflow([
-        ActionRequest("gui.change_state", {"newstate": "first"}),
-        ActionRequest("gui.change_state", {"newstate": "second"}),
+        ActionRequest("gui.page.enter", {"page": "first"}),
+        ActionRequest("gui.page.enter", {"page": "second"}),
     ])
 
     manager.request_workflow(workflow)
@@ -58,8 +58,8 @@ def test_workflow_waits_without_blocking_independent_actions():
     assert started == ["first"]
 
     independent = manager.queue(
-        "gui.change_state",
-        {"newstate": "independent"},
+        "gui.page.enter",
+        {"page": "independent"},
     )
     gui.run_pending()
 
