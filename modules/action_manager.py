@@ -6,6 +6,13 @@ This is the backbone of the application. It contains a catalogue
 of actions and workflows which can be triggered from elsewhere.
 In a workflow, each next step will only trigger once the previous
 step has finished.
+
+From the ACTION_CATALOGUE, all Action prototypes are created.
+Similar for Workflows prototypes from WORKFLOW_CATALOGUE.
+
+ActionRequest's are objects which contain a key and properties that
+will be used as input for the creation of an ActionRun, which in turn
+is based on its prototype Action.
 """
 
 import logging
@@ -67,12 +74,19 @@ class Workflow:
 
     A Workflow is simply a list of Actions which will be queued;
     each next step is only executed once the previous step has
-    completed.
+    completed. Optionally, a finalize_action may be provided.
+    This action will run last, even when a workflow fails
+    or is stopped.
 
     Only a single active run of a Workflow is allowed at a time.
     """
-    def __init__(self, actions: list[ActionRequest]):
+    def __init__(
+        self,
+        actions: list[ActionRequest],
+        finalize_action: ActionRequest | None = None
+    ):
         self.actions = actions
+        self.finalize_action = finalize_action
 
 
 class WorkflowRun:
@@ -82,20 +96,45 @@ class WorkflowRun:
         self.manager = manager
         self.on_complete = on_complete
         self.workflow = workflow
-        self.result = None
-        self._pending_actions = workflow.actions.copy()
+        self.result: ActionResult | None = None
+        self.stop_requested = False
         self._current_action_run = None
+        self._finalizing = False
+        self._pending_actions: list = workflow.actions.copy()
+        self._outcome = ActionResult(success=True, workflow=self)
+
+    def _finalize_worflow(self, result):
+        """Queue finalize_action or finish the workflow directly."""
+        if self._finalizing:
+            return
+
+        self._pending_actions = []
+        self._finalizing = True
+
+        if self.workflow.finalize_action is not None:
+            # Queue the cleanup action
+            logger.info("ActionManager : finalizing workflow")
+            self._outcome = result
+            request = self.workflow.finalize_action
+            self._current_action_run = self.manager.queue(
+                request.key,
+                params=request.params,
+                workflow=self
+            )
+
+        else:
+            self.manager._finish_workflow(self, result)
 
     def advance(self):
         """Queue the next action when no action is outstanding."""
-        if not self.active or self._current_action_run is not None:
+        if (
+            not self.active
+            or self._current_action_run is not None
+            or self._finalizing):
             return
 
         if not self._pending_actions:
-            self.manager._finish_workflow(
-                self,
-                ActionResult(success=True, workflow=self)
-            )
+            self._finalize_worflow(ActionResult(success=True, workflow=self))
             return
 
         request = self._pending_actions.pop(0)
@@ -116,11 +155,40 @@ class WorkflowRun:
 
         self._current_action_run = None
 
+        if self._finalizing:
+            outcome = self._outcome
+            if outcome.success and not result.success:
+                outcome = result
+
+            self.manager._finish_workflow(self, outcome)
+            return
+
         if not result.success:
-            self.manager._finish_workflow(self, result)
+            # Action failed, let's cleanup
+            self._finalize_worflow(result)
+            return
+
+        if self.stop_requested:
+            self._finalize_worflow(ActionResult(
+                success=False,
+                workflow=self,
+                error="Workflow stopped"
+            ))
             return
 
         self.advance()
+
+    def stop(self):
+        """Stop a running workflow"""
+        if self.stop_requested:
+            # A stop has already been requested
+            return
+
+        if not self.active:
+            return
+
+        self.stop_requested = True
+
 
 
 @dataclass
@@ -168,7 +236,7 @@ class ActionRun:
         self.params = dict(params)
         self.pending_handlers = set()
         self.workflow = workflow
-        self.result = None
+        self.result: ActionResult | None = None
 
     def _record_completion(self, handler_id, result):
      """Record handler completion on the GUI thread."""
@@ -313,7 +381,7 @@ class ActionManager:
                 ]
             )
 
-    def _finish_action_run(self, action_run, result):
+    def _finish_action_run(self, action_run: ActionRun, result: ActionResult):
         """Record completion and notify the workflow on the GUI thread."""
         if action_run not in self._running:
             # Ignore duplicate or late completion notifications.
@@ -326,7 +394,7 @@ class ActionManager:
         if action_run.workflow is not None:
             action_run.workflow.on_action_complete(action_run, result)
 
-    def _finish_workflow(self, workflow_run, result):
+    def _finish_workflow(self, workflow_run: WorkflowRun, result: ActionResult):
         """Record completion and release the workflow on the GUI thread."""
         if workflow_run not in self._active_workflows:
             return
@@ -338,8 +406,23 @@ class ActionManager:
         if workflow_run.on_complete is not None:
             workflow_run.on_complete(result)
 
-    def _start_action_run(self, action_run):
-        """Start an action run on the GUI thread and return promptly."""
+    def _start_action_run(self, action_run: ActionRun):
+        """Start an action run."""
+        # If a workflow stop has been requested while there were still
+        # actions in the queue, don't start those.
+        workflow_run = action_run.workflow
+        if (
+            workflow_run is not None
+            and workflow_run.stop_requested
+            and not workflow_run._finalizing
+        ):
+            result = ActionResult(
+                workflow=workflow_run, error="Workflow stopped"
+            )
+            action_run.result = result
+            workflow_run.on_action_complete(action_run, result)
+            return
+
         self._running.add(action_run)
         action_run.active = True
 
@@ -357,7 +440,7 @@ class ActionManager:
                 )
             )
 
-    def _start_workflow(self, workflow, on_complete=None):
+    def _start_workflow(self, workflow: Workflow, on_complete=None):
         """Start a workflow on the GUI thread, unless already active."""
         for workflow_run in self._active_workflows:
             if workflow_run.workflow is workflow:
@@ -378,11 +461,18 @@ class ActionManager:
         self._active_workflows.append(workflow_run)
         workflow_run.advance()
 
+    def _stop_workflow(self, workflow: Workflow):
+        """Request a workflow stop."""
+        # Check if there's a workflow running that matches the input
+        for workflow_run in self._active_workflows:
+            if workflow_run.workflow is workflow:
+                workflow_run.stop()
+
     def get_property(self, key):
         """Read a registered property's current value on the GUI thread."""
         return self.registered_properties[key]()
 
-    def on_action_run_finished(self, action_run, result):
+    def on_action_run_finished(self, action_run: ActionRun, result: ActionResult):
         """Submit a final result from any thread."""
         self._queue_task(self._finish_action_run, action_run, result)
 
@@ -419,7 +509,7 @@ class ActionManager:
 
         self.registered_properties[key] = getter
 
-    def request_workflow(self, workflow, on_complete=None):
+    def request_workflow(self, workflow: Workflow, on_complete=None):
         """Request a workflow start from any thread."""
         # Validate before scheduling so the caller receives configuration
         # errors directly, before any workflow actions execute.
@@ -427,7 +517,20 @@ class ActionManager:
             if request.key not in self.actions:
                 raise ValueError(f"Unknown action: {request.key}")
 
+        # Validate finalize_action if present
+        if (
+            workflow.finalize_action is not None
+            and workflow.finalize_action.key not in self.actions
+        ):
+                raise ValueError(
+                    f"Unknown action: {workflow.finalize_action.key}"
+                )
+
         self._queue_task(self._start_workflow, workflow, on_complete)
+
+    def stop_workflow(self, workflow: Workflow):
+        """Schedule a workflow stop request on the GUI thread."""
+        self._queue_task(self._stop_workflow, workflow)
 
     def unregister_method(self, manager, method, key):
         action = self.actions.get(key)
