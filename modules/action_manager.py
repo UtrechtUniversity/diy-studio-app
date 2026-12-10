@@ -111,6 +111,8 @@ class WorkflowRun:
         self._pending_actions = []
         self._finalizing = True
 
+        logger.info("ActionManager : finalizing workflow run")
+
         if self.workflow.finalize_action is not None:
             # Queue the cleanup action
             logger.info("ActionManager : finalizing workflow")
@@ -136,6 +138,8 @@ class WorkflowRun:
         if not self._pending_actions:
             self._finalize_worflow(ActionResult(success=True, workflow=self))
             return
+
+        logger.info("ActionManager : advancing workflow run")
 
         request = self._pending_actions.pop(0)
 
@@ -203,8 +207,9 @@ class Action:
 
     Every handler needs to be a callable which accepts
     an on_complete method as callback."""
-    def __init__(self, manager, conds: list[Condition], params: list[str]):
+    def __init__(self, key, manager, conds: list[Condition], params: list[str]):
         self.conditions = conds
+        self.key = key
         self.manager = manager
         self.handlers = []
         self.required_params = params
@@ -258,37 +263,6 @@ class ActionRun:
              )
          self.finalize(final_result)
 
-    def _start_handlers(self):
-        """Start all handlers after action validation succeeds."""
-        handlers = tuple(self.action.handlers)
-
-        # Prepare all tokens before invoking any handler, since a
-        # handler may report completion immediately.
-        self.pending_handlers = set(range(len(handlers)))
-
-        if not handlers:
-            self.finalize(
-                ActionResult(success=True, workflow=self.workflow)
-            )
-            return
-
-        for handler_id, registration in enumerate(handlers):
-            callback = partial(self.on_complete, handler_id)
-
-            try:
-                registration.ref(
-                    on_complete=callback,
-                    **self.params
-                )
-            except Exception:
-                callback(
-                    ActionResult(
-                        success=False,
-                        workflow=self.workflow,
-                        error="Action handler failed"
-                    )
-                )
-
     def finalize(self, result):
         # Runs when all registered methods have returned,
         # possible cleanup can happen here
@@ -303,7 +277,7 @@ class ActionRun:
         )
 
     def start(self):
-        """Validate parameters and current conditions before starting handlers."""
+        """Validate parameters and current conditions, then call handlers."""
         error = None
 
         missing = [
@@ -340,7 +314,42 @@ class ActionRun:
             )
             return
 
-        self._start_handlers()
+        # Call handlers
+        handlers = tuple(self.action.handlers)
+
+        # Prepare all tokens before invoking any handler, since a
+        # handler may report completion immediately.
+        self.pending_handlers = set(range(len(handlers)))
+
+        if not handlers:
+            self.finalize(
+                ActionResult(success=True, workflow=self.workflow)
+            )
+            return
+
+        logger.info(f"ActionRun : calling handlers for {self.action.key}")
+
+        for handler_id, registration in enumerate(handlers):
+            # functool.partial basically creates a new on_complete
+            # function with handler_id already filled in, so later
+            # on only the ActionResult needs to be added - as
+            # ActionRun.on_complete expects both handler_id and
+            # ActionResult.
+            callback = partial(self.on_complete, handler_id)
+
+            try:
+                registration.ref(
+                    on_complete=callback,
+                    **self.params
+                )
+            except Exception:
+                callback(
+                    ActionResult(
+                        success=False,
+                        workflow=self.workflow,
+                        error="Action handler failed"
+                    )
+                )
 
 
 class ActionManager:
@@ -362,6 +371,7 @@ class ActionManager:
         # Action definitions
         for key, properties in ACTION_CATALOGUE.items():
             self.actions[key] = Action(
+                key=key,
                 manager=self,
                 conds=list(properties.conds),
                 params=list(properties.params)
@@ -391,6 +401,8 @@ class ActionManager:
         action_run.active = False
         action_run.result = result
 
+        logger.info(f"ActionManager : ActionRun finished : {action_run.result}")
+
         if action_run.workflow is not None:
             action_run.workflow.on_action_complete(action_run, result)
 
@@ -402,6 +414,10 @@ class ActionManager:
         self._active_workflows.remove(workflow_run)
         workflow_run.active = False
         workflow_run.result = result
+
+        logger.info(
+            f"ActionManager : WorkflowRun finished : {workflow_run.result}"
+        )
 
         if workflow_run.on_complete is not None:
             workflow_run.on_complete(result)

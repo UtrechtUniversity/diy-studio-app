@@ -34,6 +34,33 @@ class FakeGuiQueue:
             func(*args, **kwargs)
 
 
+def test_queued_action_waits_for_each_registered_handler():
+    """Complete a queued action after both handler callbacks arrive."""
+    gui = FakeGuiQueue()
+    manager = ActionManager(queue_task=gui.queue_task)
+    callbacks = []
+
+    def handler(page, on_complete):
+        callbacks.append(on_complete)
+
+    key = "gui.page.enter"
+    manager.register_method(object(), handler, key)
+    manager.register_method(object(), handler, key)
+    action_run = manager.queue(key, {"page": "first"})
+    gui.run_pending()
+
+    assert action_run.result is None
+    assert len(callbacks) == 2
+
+    callbacks[1](ActionResult(success=True))
+    gui.run_pending()
+    assert action_run.result is None
+
+    callbacks[0](ActionResult(success=True))
+    gui.run_pending()
+    assert action_run.result == ActionResult(success=True)
+
+
 def test_workflow_waits_without_blocking_independent_actions():
     """Wait for workflow completion while allowing independent actions."""
     gui = FakeGuiQueue()
