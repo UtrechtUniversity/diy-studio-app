@@ -188,7 +188,7 @@ class PageMenu(ctk.CTkFrame):
         self.set_btn_active(ButtonsMenu.LOGIN.value)
         self.refresh_buttons(self.language)
 
-    def set_unlock_index(self, index, force = False):
+    def set_unlock_index(self, index, force=False, on_complete=None):
         if force == True:
             PageMenu.unlockIndex = index
         else:
@@ -211,6 +211,9 @@ class PageMenu(ctk.CTkFrame):
                 PageMenu.unlocked[ButtonsMenu.RECORD.value] = True
             case 7:
                 PageMenu.unlocked[ButtonsMenu.END.value] = True
+
+        if on_complete is not None:
+            on_complete(ActionResult(success=True))
 
     def set_btn_active(self, name, lock_rest=False, on_complete=None):
         """Highlight the button of the active page in the menu bar

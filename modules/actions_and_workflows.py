@@ -15,6 +15,10 @@ ACTION_CATALOGUE = {
         conds=[],
         params=[]
     ),
+    "cloud.set_action": ActionProperties(
+        conds=[],
+        params=["action"]
+    ),
     "gui.hide_streamdeck_update_window": ActionProperties(
         conds=[],
         params=[]
@@ -22,6 +26,10 @@ ACTION_CATALOGUE = {
     "gui.menu.set_button_active": ActionProperties(
         conds=[],
         params=["name"]
+    ),
+    "gui.menu.set_unlock_index": ActionProperties(
+        conds=[],
+        params=["index"]
     ),
     "gui.page.enter": ActionProperties(
         conds=[],

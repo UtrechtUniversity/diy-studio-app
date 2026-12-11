@@ -516,29 +516,33 @@ class GuiManager:
         self.label_shutdown_encrypted.place(x=710, rely=0.55)
 
     def register_actions(self):
+        to_register = [
+            (
+                self.hide_streamdeck_update_window,
+                "gui.hide_streamdeck_update_window"
+            ),
+            (
+                self.menu.set_btn_active,
+                "gui.menu.set_button_active"
+            ),
+            (
+                self.menu.set_unlock_index,
+                "gui.menu.set_unlock_index"
+            ),
+            (
+                self.view_page,
+                "gui.page.enter"
+            ),
+            (
+                self.leave_page,
+                "gui.page.leave"
+            )
+        ]
+
         self.route_call(
             "action_manager",
-            "register_method",
-            self.hide_streamdeck_update_window,
-            key="gui.hide_streamdeck_update_window"
-        )
-        self.route_call(
-            "action_manager",
-            "register_method",
-            self.menu.set_btn_active,
-            key="gui.menu.set_button_active"
-        )
-        self.route_call(
-            "action_manager",
-            "register_method",
-            self.view_page,
-            key="gui.page.enter"
-        )
-        self.route_call(
-            "action_manager",
-            "register_method",
-            self.leave_page,
-            key="gui.page.leave"
+            "register_multiple_methods",
+            to_register
         )
 
     # =============================
@@ -1576,8 +1580,8 @@ class GuiManager:
             return
 
         match (manager, method):
-            case ("action_manager", "register_method"):
-                action_manager.register_method(self, *args, **kwargs)
+            case ("action_manager", "register_multiple_methods"):
+                action_manager.register_multiple_methods(self, args[0])
 
             case ("control_panel_manager", "on_gui_loaded"):
                 control_panel_manager.on_gui_loaded()

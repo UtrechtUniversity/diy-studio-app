@@ -11,11 +11,14 @@ import logging
 import re
 import socket
 import threading
-from concurrent.futures import CancelledError as FutureCancelledError, TimeoutError as FutureTimeoutError
-from modules.backends.cloud_storage import Action
-from modules.backends.cloud_storage.storage_base import CloudStorageDirContent
-from modules.backends.cloud_storage.onedrive import OneDriveStorage
+from concurrent.futures import CancelledError as FutureCancelledError
+from concurrent.futures import TimeoutError as FutureTimeoutError
 from os.path import join
+
+from modules.action_manager import ActionResult
+from modules.backends.cloud_storage import Action
+from modules.backends.cloud_storage.onedrive import OneDriveStorage
+from modules.backends.cloud_storage.storage_base import CloudStorageDirContent
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +64,18 @@ class CloudStorageManager:
             self.provider.authenticated = True
 
     def register_actions(self):
-        pass
+        to_register = [
+            (
+                self.set_action,
+                "cloud.set_action"
+            )
+        ]
+
+        self.route_call(
+            "action_manager",
+            "register_mutiple_methods",
+            to_register
+        )
 
     # =========================================
     # Post-UI-initialization setup and shutdown
@@ -89,6 +103,10 @@ class CloudStorageManager:
     # =============================
     # Internal methods
     # =============================
+    def _finalize_action(self, result: ActionResult, on_complete=None):
+        if on_complete is not None:
+            on_complete(result)
+
     def _on_restart_timer_finished(self):
         if not CloudStorageManager.enabled:
             return
@@ -202,15 +220,23 @@ class CloudStorageManager:
         except Exception:
             logger.exception("CloudStorageManager : asyncio event loop error")
 
-    def set_action(self, s):
+    def set_action(self, s, on_complete=None):
         if self.action == s:
-            # Do nothing
+            # Nothing to do
+            self._finalize_action(
+                ActionResult(success=False, error="Action already set."),
+                on_complete=on_complete
+            )
             return
 
         if self.action == Action.AUTHENTICATING and s != Action.IDLE:
             logger.warning("CloudStorageManager : can't switch status to "
                             f"{s} - current status is Action.AUTHENTICATING")
             # self.route_call("gui_manager", "show_error", 404)
+            self._finalize_action(
+                ActionResult(success=False, error="Busy authenticating."),
+                on_complete=on_complete
+            )
             return
 
         self.action = s
@@ -264,9 +290,17 @@ class CloudStorageManager:
                                       "- will not attempt to open file")
                         self.route_call(
                             "gui_manager", "show_error", 405)
+                        self._finalize_action(
+                            ActionResult(
+                                success=False, error="Download failed."
+                            ), on_complete=on_complete
+                        )
                         return
                     else:
                         self.on_download_complete(result)
+                        self._finalize_action(
+                            ActionResult(success=True), on_complete=on_complete
+                        )
                         return
                 except FutureTimeoutError:
                     logger.error("CloudStorageManager : download timed out")
@@ -280,6 +314,10 @@ class CloudStorageManager:
                     self.route_call("gui_manager", "show_error", 405)
                     self.set_action(Action.IDLE)
                     return
+
+        self._finalize_action(
+            ActionResult(success=True), on_complete=on_complete
+        )
 
     def set_dir_id(self, id):
         """Change directory by directory id
@@ -444,14 +482,15 @@ class CloudStorageManager:
     # Outbound communication
     # =============================
     def route_call(self, manager, method, *args, **kwargs):
+        action_manager = CloudStorageManager.managers.get("action_manager")
+        gui_manager = CloudStorageManager.managers.get("gui_manager")
         presentation_manager = CloudStorageManager.managers.get(
             "presentation_manager"
             )
-        gui_manager = CloudStorageManager.managers.get("gui_manager")
 
-        if not presentation_manager:
+        if not action_manager:
             logger.error(
-                "CloudStorageManager : presentation_manager not registered"
+                "CloudStorageManager : action_manager not registered"
             )
             return
 
@@ -459,9 +498,15 @@ class CloudStorageManager:
             logger.error("CloudStorageManager : gui_manager not registered")
             return
 
+        if not presentation_manager:
+            logger.error(
+                "CloudStorageManager : presentation_manager not registered"
+            )
+            return
+
         match (manager, method):
-            case ("presentation_manager", "open_presentation"):
-                presentation_manager.open_presentation(args[0])
+            case ("action_manager", "register_multiple_methods"):
+                action_manager.register_multiple_methods(self, *args[0])
 
             case ("gui_manager", "on_auth_failed"):
                 gui_manager.call_on_ui_thread(method, args[0])
@@ -496,3 +541,6 @@ class CloudStorageManager:
 
             case ("gui_manager", "update_shutdown_info"):
                 gui_manager.call_on_ui_thread(method, num_uploads=args[0])
+
+            case ("presentation_manager", "open_presentation"):
+                presentation_manager.open_presentation(args[0])

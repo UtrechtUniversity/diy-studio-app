@@ -40,36 +40,51 @@ class StateLogin1(State):
             ActionRequest("gui.hide_streamdeck_update_window"),
             ActionRequest(
                 "gui.menu.set_button_active",
-                {"name": ButtonsMenu.LOGIN.value},
+                {"name": ButtonsMenu.LOGIN.value}
             ),
             ActionRequest(
                 "gui.page.enter",
-                {"page": Pages.LOGIN1},
-            ),
+                {"page": Pages.LOGIN1}
+            )
         ])
 
     def leave(self):
         return Workflow([
             ActionRequest(
                 "gui.page.leave",
-                {"page": Pages.LOGIN1},
-            ),
+                {"page": Pages.LOGIN1}
+            )
         ])
 
 
 class StateLogin2(State):
     def enter(self):
-        State.manager.route_call(
-            "gui_manager", "menu.set_btn_active", ButtonsMenu.LOGIN.value
-        )
-        State.manager.route_call("gui_manager", "menu.set_unlock_index", 0)
-        State.manager.route_call(
-            "cloud_manager", "set_action", CloudStorageAction.AUTHENTICATING
-        )
-        State.manager.route_call("gui_manager", "view_page", Pages.LOGIN2)
+        return Workflow([
+            ActionRequest(
+                "gui.menu.set_button_active",
+                {"name": ButtonsMenu.LOGIN.value}
+            ),
+            ActionRequest(
+                "gui.menu.set_unlock_index",
+                {"index": 0}
+            ),
+            ActionRequest(
+                "cloud.set_action",
+                {"action": CloudStorageAction.AUTHENTICATING}
+            ),
+            ActionRequest(
+                "gui.page.enter",
+                {"page": Pages.LOGIN2}
+            )
+        ])
 
     def leave(self):
-        State.manager.route_call("gui_manager", "leave_page", Pages.LOGIN2)
+        return Workflow([
+            ActionRequest(
+                "gui.page.leave",
+                {"page": Pages.LOGIN2}
+            )
+        ])
 
 
 class StateTutorial(State):
