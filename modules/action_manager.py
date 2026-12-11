@@ -16,6 +16,7 @@ is based on its prototype Action.
 """
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
 from functools import partial
@@ -514,6 +515,16 @@ class ActionManager:
         if action is None:
             return
         action.register_method(manager, method)
+
+    def register_multiple_methods(
+        self, manager, methods: list[tuple[str, Callable]]
+    ):
+        """Register multiple methods in one call by providing a list.
+
+        Each item in the list should be a tuple containing manager,
+        method and key."""
+        for method, key in methods:
+            self.register_method(manager, method, key)
 
     def register_property(self, key, getter):
         """Register a callable that returns the property's current value."""
