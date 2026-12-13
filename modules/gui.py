@@ -2,7 +2,6 @@
 # Licensed under the EUPL v1.2
 
 import argparse
-import csv
 import json
 import logging
 import os
@@ -15,7 +14,6 @@ import traceback
 from datetime import datetime, timedelta
 from enum import Enum
 from time import time
-from typing import ClassVar
 
 import customtkinter as ctk
 import psutil
@@ -49,6 +47,7 @@ from modules.gui_popups.bg import PopupBg
 from modules.gui_popups.confirmation import PopupConfirmation
 from modules.gui_popups.error import PopupError
 from modules.http_session import session
+from modules.session_stats import SessionStats
 from modules.ultimatte import Ultimatte
 
 logger = logging.getLogger(__name__)
@@ -160,8 +159,9 @@ class GuiManager:
         self.stats = SessionStats(
             paths.stats_file_path,
             config.studio_location,
-            config.telemetry
-            )
+            config.telemetry,
+            webhost=config.webhost_url,
+        )
         self.teleprompter_x = config.teleprompter_x
         self.teleprompter_y = config.teleprompter_y
         self.tenant_id = cloud_config.tenant_id
@@ -375,7 +375,6 @@ class GuiManager:
         PageCountdown.manager = self
         PageMenu.manager = self
         PopupBase.manager = self
-        SessionStats.manager = self
 
         # MENU
         self.menu = PageMenu(
@@ -517,6 +516,10 @@ class GuiManager:
 
     def register_actions(self):
         to_register = [
+            (
+                self.close_browser,
+                "gui.browser.close"
+            ),
             (
                 self.hide_streamdeck_update_window,
                 "gui.hide_streamdeck_update_window"
@@ -877,7 +880,7 @@ class GuiManager:
 
         self.queue_task(_do_cancel)
 
-    # GENERAL (UI) FUNCTIONS
+    # GENERAL UI FUNCTIONS
     def change_language(self):
         lan_full: str = ""
 
@@ -940,36 +943,6 @@ class GuiManager:
 
         if on_complete is not None:
             on_complete(ActionResult(success=True))
-
-    def show_shutdown_screen(self, show):
-        if show:
-            self.shutdown_frame.place(x=0, y=0)
-            self.shutdown_frame.tkraise()
-            self.shutdown_frame.focus_set()
-        else:
-            self.shutdown_frame.place_forget()
-
-    def start_recorder(self):
-        cwd = os.getcwd()
-        # Somehow, OBS only works when started from its own path
-        os.chdir(os.path.dirname(self.recorder_path))
-
-        command = [self.recorder_path] + self.recorder_args
-
-        try:
-            subprocess.Popen(command)
-            logger.info("GuiManager : launching recorder")
-            # Try to reconnect
-            self.route_call("recorder_manager", "reconnect")
-        except subprocess.CalledProcessError as e:
-            logger.error(f"GuiManager : error while launching recorder: {e}")
-        except FileNotFoundError:
-            logger.error("GuiManager : error while launching recorder: "
-                          ".exe not found")
-        except Exception as e:
-            logger.error(f"GuiManager : error while launching recorder: {e}")
-        finally:
-            os.chdir(cwd)
 
     def hide_streamdeck_update_window(self, on_complete=None):
         """Hide Stream Deck update window by moving it off-screen.
@@ -1081,18 +1054,7 @@ class GuiManager:
                                 "state_end"
                                 )
 
-    # VIDEOPLAYER - WELCOME & REVIEW
-    def close_browser(self):
-        # Don't actually close it, but navigate to an empty page
-        self.browser.navigate("about:blank")
-
-        # Bring focus back to application window
-        try:
-            if self.app_window:
-                self.app_window.activate()
-        except Exception:
-            logger.info("GuiManager : can't bring focus back to app")
-
+    # VIDEO PLAYER
     def display_tutorial_video(self):
         url = (
             "file://"
@@ -1118,7 +1080,7 @@ class GuiManager:
     def on_passed_soundcheck(self):
         self.pages[Pages.CALIBRATION_2].set_passed_soundcheck()
 
-    # OBS
+    # RECORDER / OBS
     def close_obs_projector(self, preview=False):
         if preview:
             windows = window_manager.getWindowsWithTitle(
@@ -1129,6 +1091,28 @@ class GuiManager:
 
         for window in windows:
             window.close()
+
+    def start_recorder(self):
+        cwd = os.getcwd()
+        # Somehow, OBS only works when started from its own path
+        os.chdir(os.path.dirname(self.recorder_path))
+
+        command = [self.recorder_path] + self.recorder_args
+
+        try:
+            subprocess.Popen(command)
+            logger.info("GuiManager : launching recorder")
+            # Try to reconnect
+            self.route_call("recorder_manager", "reconnect")
+        except subprocess.CalledProcessError as e:
+            logger.error(f"GuiManager : error while launching recorder: {e}")
+        except FileNotFoundError:
+            logger.error("GuiManager : error while launching recorder: "
+                          ".exe not found")
+        except Exception as e:
+            logger.error(f"GuiManager : error while launching recorder: {e}")
+        finally:
+            os.chdir(cwd)
 
     # RECORD OVERVIEW
     def stop_checking_uploads(self):
@@ -1227,7 +1211,7 @@ class GuiManager:
     def on_video_reviewed(self, good, name_input="default"):
         if good:
             self.stats.update("recs_good")
-            if not name_input == "default":
+            if name_input != "default":
                 self.stats.update("custom_file_names")
             self.route_call("recorder_manager", "accept_recording", name_input)
         else:
@@ -1236,7 +1220,7 @@ class GuiManager:
                 lambda:self.route_call("recorder_manager", "delete_recording")
             )
 
-    # VIDEOTYPE
+    # VIDEO TYPE AND BACKGROUND
     def set_videotype(self, index):
         """Change videotype to PowerPoint, Static Background or Green Screen.
 
@@ -1286,11 +1270,7 @@ class GuiManager:
         self.route_call("recorder_manager", "set_index_static_bg", index)
         self.pages[Pages.VIDEOTYPE_2].set_active_videobg(index)
 
-    # LOGIN
-    def on_browser_availability_changed(self):
-        """Refresh login controls after browser availability changes."""
-        self.pages[Pages.LOGIN1].update_start_button()
-
+    # AUTHENTICATION
     def can_start_session(self):
         """Return whether the login flow may start."""
         if self.browser.shutting_down:
@@ -1385,6 +1365,28 @@ class GuiManager:
         else:
             self.pages[Pages.LOGIN1].on_uploads_pending()
 
+    def start_auth_timer(self, timeout):
+        self.pages[Pages.LOGIN2].set_auth_start(timeout)
+
+    # BROWSER
+    def close_browser(self, on_complete=None):
+        # Don't actually close it, but navigate to an empty page
+        self.browser.navigate("about:blank")
+
+        # Bring focus back to application window
+        try:
+            if self.app_window:
+                self.app_window.activate()
+        except Exception:
+            logger.info("GuiManager : can't bring focus back to app")
+
+        if on_complete is not None:
+            on_complete(ActionResult(success=True))
+
+    def on_browser_availability_changed(self):
+        """Refresh login controls after browser availability changes."""
+        self.pages[Pages.LOGIN1].update_start_button()
+
     def quit_browser(self):
         self.browser.quit_and_restart()
 
@@ -1392,17 +1394,22 @@ class GuiManager:
         """Quit browser before app exit."""
         self.browser.shutdown(on_complete=on_complete)
 
-    def start_auth_timer(self, timeout):
-        self.pages[Pages.LOGIN2].set_auth_start(timeout)
-
     # POWERPOINT
     def set_folder_data(self, data):
         self.pages[Pages.POWERPOINT].set_folder_data(data)
 
-    # END
+    # SHUTTING DOWN
     def on_shutdown(self):
         """Show confirmation popup when a user clicks 'end session' button."""
         self.show_popup(Popups.CONFIRMATION, 2, self.start_shutdown)
+
+    def show_shutdown_screen(self, show):
+        if show:
+            self.shutdown_frame.place(x=0, y=0)
+            self.shutdown_frame.tkraise()
+            self.shutdown_frame.focus_set()
+        else:
+            self.shutdown_frame.place_forget()
 
     def start_shutdown(self):
         """Prepares GUI for shutdown and changes state to initiate shutdown."""
@@ -1444,7 +1451,7 @@ class GuiManager:
             )
             self.label_shutdown_encrypted.configure(text=s, justify="center")
 
-    # POPUP
+    # ERRORS
     def show_error(self, type, reboot_button=False):
         """Show an error in a pop-up and email the logfile."""
         logger.info("GuiManager : show error "
@@ -1498,6 +1505,7 @@ class GuiManager:
         self.cur_errors.clear()
         self.hide_popup()
 
+    # POPUPS
     def show_popup(self, p, type=-1, continue_method=None,
                    reboot_button=False):
         """Show a popup. p = Popups.ERROR or Popups.CONFIRMATION"""
@@ -1664,137 +1672,3 @@ class GuiManager:
 
             case ("system_manager", "set_shutdown_type_to_reboot"):
                 system_manager.shutdown_type = "r"
-
-
-class SessionStats:
-    enabled = False
-    manager: ClassVar["GuiManager"]
-
-    def __init__(self, csv: str, studio, enable):
-        if enable:
-            SessionStats.enabled = True
-
-        current_date = datetime.now()
-        folder = os.getcwd()
-        path = os.path.join(folder, csv)
-
-        if not os.path.isfile(path):
-            # csv file not found, let's create it from the template
-            template_path = os.path.join(folder, "stats_template.csv")
-            new_stats_path = os.path.join(folder, "stats.csv")
-            try:
-                shutil.copy(template_path, new_stats_path)
-                csv = "stats.csv"
-                logger.info("SessionStats : created stats.csv from template")
-            except Exception as e:
-                logger.warning("SessionStats : "
-                            + f"couldn't create stats.csv from template : {e}")
-
-        self.csv = csv
-        self.studio = studio
-        self.date = current_date.strftime("%Y-%m-%d")
-        self.recs_total: int = 0
-        self.recs_good: int = 0
-        self.custom_file_names: int = 0
-        self.avg_filesize: float = 0.0
-        self.file_download_amnt: int = 0
-        self.recs_ppt: int = 0
-        self.recs_static: int = 0
-        self.bg1: int = 0
-        self.bg2: int = 0
-        self.bg3: int = 0
-        self.bg4: int = 0
-        self.bg5: int = 0
-        self.bg6: int = 0
-        self.bg7: int = 0
-        self.bg8: int = 0
-        self.errors: int = 0
-        self.logout: int = 0
-
-    def update(self, attr: str, value: int = 1):
-        if not SessionStats.enabled:
-            return
-
-        if hasattr(self, attr):
-            current_value = getattr(self, attr)
-            if attr == "avg_filesize":
-                # Calculate average filesize
-                num = self.recs_total
-                # This assumes that rec_totaal already includes the
-                # latest recording that value refers to
-                new_avg = (current_value * (num - 1) + value) / num
-                self.avg_filesize = new_avg
-            else:
-                setattr(self, attr, current_value + value)
-        else:
-            raise AttributeError(f"'{self.__class__.__name__}' object has "
-                                 f"no attribute '{attr}'")
-
-    def write(self):
-        if not SessionStats.enabled:
-            return
-
-        logger.info("SessionStats : trying to send stats to server")
-
-        data = {
-            "studio": self.studio,
-            "date": self.date,
-            "recs_total": self.recs_total,
-            "recs_good": self.recs_good,
-            "custom_file_names": self.custom_file_names,
-            "avg_filesize": self.avg_filesize,
-            "ppt_download_amnt": self.file_download_amnt,
-            "recs_ppt": self.recs_ppt,
-            "recs_static": self.recs_static,
-            "bg1": self.bg1,
-            "bg2": self.bg2,
-            "bg3": self.bg3,
-            "bg4": self.bg4,
-            "bg5": self.bg5,
-            "bg6": self.bg6,
-            "bg7": self.bg7,
-            "bg8": self.bg8,
-            "errors": self.errors,
-            "logout": self.logout
-        }
-
-        url = SessionStats.manager.webhost + "receive_stats.php"
-
-        try:
-            response = session.post(
-                url,
-                json=data,
-                timeout=(3.0, 5.0)
-            )
-
-            if response.status_code == 200:
-                logger.info("SessionStats : stats sent successfully")
-            else:
-                logger.error("SessionStats : failed to send stats to: "
-                                + url + " "
-                                + str(response.status_code))
-        except requests.Timeout as e:
-            logger.error(f"SessionStats : timeout sending stats : {e}")
-        except requests.RequestException as e:
-            logger.error(f"SessionStats : request failed : {e}")
-        except Exception as e:
-            logger.error(f"SessionStats : failed to send stats : {e}")
-
-    def write_csv(self):
-        # Not currently in use
-        if not SessionStats.enabled:
-            return
-
-        new_row = [
-            self.date, self.recs_total, self.recs_good,
-            self.custom_file_names, self.avg_filesize, self.file_download_amnt,
-            self.recs_ppt, self.recs_static, self.bg1, self.bg2,
-            self.bg3, self.bg4, self.bg5, self.bg6, self.bg7, self.bg8,
-            self.errors, self.logout
-        ]
-
-        with open(self.csv, mode="a", newline="") as file:
-            writer = csv.writer(file, delimiter=";")
-            writer.writerow(new_row)
-
-        logger.info("SessionStats : added record to stats.csv")
