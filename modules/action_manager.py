@@ -4,15 +4,21 @@
 """
 This is the backbone of the application. It contains a catalogue
 of actions and workflows which can be triggered from elsewhere.
-In a workflow, each next step will only trigger once the previous
-step has finished.
 
-From the ACTION_CATALOGUE, all Action prototypes are created.
-Similar for Workflows prototypes from WORKFLOW_CATALOGUE.
+Actions are defined, and created from, ACTION_CATALOGUE. Every other
+manager in the app can then register a method as a handler for an
+Action via ActionManager. An Action is then triggered by calling
+ActionManager.queue, which requires the name (key) of the action and
+parameters. Each invokation creates an ActionRun, which monitors its
+progress and reports its completion. Results are shared via
+ActionResult objects. Actions are always queued on the GUI thread via
+GuiManager.queue_task.
 
-ActionRequest's are objects which contain a key and properties that
-will be used as input for the creation of an ActionRun, which in turn
-is based on its prototype Action.
+A workflow is a sequence of actions to be performed one after
+another. Workflows are defined, and created from, WORKFLOW_CATALOGUE.
+Workflow.actions is a list of key-parameters pairs stored in the
+form of ActionRequest objects, each of which will be passed into
+ActionManager.queue after the previous one has reported completion.
 """
 
 import logging
