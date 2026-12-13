@@ -19,6 +19,10 @@ ACTION_CATALOGUE = {
         conds=[],
         params=["action"]
     ),
+    "gui.browser.close": ActionProperties(
+        conds=[],
+        params=[]
+    ),
     "gui.hide_streamdeck_update_window": ActionProperties(
         conds=[],
         params=[]

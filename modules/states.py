@@ -89,28 +89,57 @@ class StateLogin2(State):
 
 class StateTutorial(State):
     def enter(self):
-        State.manager.route_call(
-            "gui_manager", "menu.set_btn_active", ButtonsMenu.TUTORIAL.value
-        )
-        State.manager.route_call("gui_manager", "menu.set_unlock_index", 1)
-        State.manager.route_call("gui_manager", "view_page", Pages.TUTORIAL)
+        return Workflow([
+            ActionRequest(
+                "gui.menu.set_button_active",
+                {"name": ButtonsMenu.TUTORIAL.value}
+            ),
+            ActionRequest(
+                "gui.menu.set_unlock_index",
+                {"index": 1}
+            ),
+            ActionRequest(
+                "gui.page.enter",
+                {"page": Pages.TUTORIAL}
+            )
+        ])
 
     def leave(self):
-        State.manager.route_call("gui_manager", "close_browser")
-        State.manager.route_call("gui_manager", "leave_page", Pages.TUTORIAL)
-
+        return Workflow([
+            ActionRequest(
+                "gui.browser.close",
+                {}
+            ),
+            ActionRequest(
+                "gui.page.leave",
+                {"page": Pages.TUTORIAL}
+            )
+        ])
 
 class StateVideotype1(State):
     def enter(self):
-        State.manager.route_call(
-            "gui_manager", "menu.set_btn_active", ButtonsMenu.VIDEOTYPE.value
-        )
-        State.manager.route_call("gui_manager", "menu.set_unlock_index", 2)
-        State.manager.route_call("gui_manager", "view_page", Pages.VIDEOTYPE_1)
+        return Workflow([
+            ActionRequest(
+                "gui.menu.set_button_active",
+                {"name": ButtonsMenu.VIDEOTYPE.value}
+            ),
+            ActionRequest(
+                "gui.menu.set_unlock_index",
+                {"index": 2}
+            ),
+            ActionRequest(
+                "gui.page.enter",
+                {"page": Pages.VIDEOTYPE_1}
+            )
+        ])
 
     def leave(self):
-        State.manager.route_call("gui_manager", "leave_page", Pages.VIDEOTYPE_1)
-
+        return Workflow([
+            ActionRequest(
+                "gui.page.leave",
+                {"page": Pages.VIDEOTYPE_1}
+            )
+        ])
 
 class StateVideotype2(State):
     def enter(self):
