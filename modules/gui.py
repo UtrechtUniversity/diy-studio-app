@@ -547,10 +547,8 @@ class GuiManager:
             )
         ]
 
-        self.route_call(
-            "action_manager",
-            "register_multiple_methods",
-            to_register
+        self.managers["action_manager"].register_multiple_methods(
+            self, to_register
         )
 
     # =============================
@@ -651,7 +649,7 @@ class GuiManager:
             self.app_window.raiseWindow()
 
             # Trigger 'loaded' event
-            self.route_call("action_manager", "queue", "gui.event.loaded")
+            self.managers["action_manager"].queue("gui.event.loaded")
 
             self.set_videobg(0)
             self._start_tick()
@@ -1565,17 +1563,12 @@ class GuiManager:
     # Outbound communication
     # =============================
     def route_call(self, manager, method, *args, **kwargs):
-        action_manager = GuiManager.managers.get("action_manager")
         control_panel_manager = GuiManager.managers.get("control_panel_manager")
         cloud_manager = GuiManager.managers.get("cloud_manager")
         presentation_manager = GuiManager.managers.get("presentation_manager")
         recorder_manager = GuiManager.managers.get("recorder_manager")
         state_manager = GuiManager.managers.get("state_manager")
         system_manager = GuiManager.managers.get("system_manager")
-
-        if not action_manager:
-            logger.error("GuiManager : action_manager not registered")
-            return
 
         if not control_panel_manager:
             logger.error("GuiManager : control_panel_manager not registered")
@@ -1602,12 +1595,6 @@ class GuiManager:
             return
 
         match (manager, method):
-            case ("action_manager", "queue"):
-                action_manager.queue(*args, **kwargs)
-
-            case ("action_manager", "register_multiple_methods"):
-                action_manager.register_multiple_methods(self, args[0])
-
             case ("cloud_manager", "all_uploads_done"):
                 return cloud_manager.all_uploads_done()
 
