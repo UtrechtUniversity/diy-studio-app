@@ -315,15 +315,17 @@ class ActionRun:
         # Call handlers
         handlers = tuple(self.action.handlers)
 
-        # Prepare all tokens before invoking any handler, since a
-        # handler may report completion immediately.
-        self.pending_handlers = set(range(len(handlers)))
-
         if not handlers:
             self.finalize(
-                ActionResult(success=True, workflow=self.workflow)
+                ActionResult(
+                    success=False,
+                    workflow=self.workflow,
+                    error=f"No handlers for queued action: {self.action.key}"
+                )
             )
             return
+
+        self.pending_handlers = set(range(len(handlers)))
 
         logger.info(f"ActionRun : calling handlers for {self.action.key}")
 
@@ -401,8 +403,14 @@ class ActionManager:
         self._running.remove(action_run)
         action_run.active = False
         action_run.result = result
+        key = action_run.action.key
 
-        logger.info(f"ActionManager : ActionRun finished : {action_run.result}")
+        if result.success:
+            logger.info(
+                f"ActionManager : ActionRun finished succesfully : {key}"
+            )
+        else:
+            logger.error(f"ActionManager : ActionRun failed : {key}")
 
         if action_run.workflow is not None:
             action_run.workflow.on_action_complete(action_run, result)
