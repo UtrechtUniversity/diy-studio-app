@@ -668,8 +668,10 @@ class ObsRecorder:
         )
 
     def open_projector(self, preview):
+        result = ObsResult(status=True, data={})
+
         if preview:
-            self._safe_call(
+            result = self._safe_call(
                 ObsRequest(
                     ObsCommand.OPEN_PROJECTOR,
                     {
@@ -679,7 +681,7 @@ class ObsRecorder:
                 )
             )
         else:
-            self._safe_call(
+            result = self._safe_call(
                 ObsRequest(
                     ObsCommand.OPEN_PROJECTOR,
                     {
@@ -688,6 +690,11 @@ class ObsRecorder:
                     }
                 )
             )
+
+        return(
+            (result.status, result.error if result.error is not None else "")
+        )
+
 
     def set_language(self, lan):
         nl_enabled = False

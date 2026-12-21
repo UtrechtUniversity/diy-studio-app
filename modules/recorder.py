@@ -38,6 +38,8 @@ import shutil
 import subprocess
 import threading
 from functools import partial
+
+from modules.action_manager import ActionResult
 from modules.backends.recorder import Action, PresenterPosition
 from modules.backends.recorder.obs import ObsRecorder
 
@@ -83,7 +85,18 @@ class RecorderManager:
         self.videotype_index = 0
 
     def register_actions(self):
-        pass
+        to_register = [
+            (
+                self.open_projector,
+                "obs.projector.open"
+            )
+        ]
+
+        self.route_call(
+            "action_manager",
+            "register_mutiple_methods",
+            to_register
+        )
 
     # =============================
     # Internal methods
@@ -493,9 +506,20 @@ class RecorderManager:
         self.route_call("state_manager", "change_state", "state_record_overview")
         self.set_action(Action.IDLE)
 
-    def open_projector(self, preview = False):
+    def open_projector(self, preview=False, on_complete=None):
+        """Open a fullscreen window showing recorder output.
+
+        Preview = True displays the preview monitor.
+        Preview = False displays what will be recorded.
+        """
+        result = ActionResult(success=True)
+
         if self.projector_enabled:
-            self.recorder.open_projector(preview)
+            success, error = self.recorder.open_projector(preview)
+            result = ActionResult(success=success, error=error)
+
+        if on_complete is not None:
+            on_complete(result)
 
     def request_position(self, pos: PresenterPosition):
         self.recorder.request_position(pos)
@@ -527,19 +551,21 @@ class RecorderManager:
             case 1:
                 self.recorder.switch_scenes(program_scene="Record-PP")
 
-    def turn_presenter_off(self):
-        self.recorder.turn_presenter_off()
-
     # =============================
     # Outbound communication
     # =============================
     def route_call(self, manager, method, *args, **kwargs):
+        action_manager = RecorderManager.managers.get("action_manager")
         cloud_manager = RecorderManager.managers.get("cloud_manager")
         gui_manager = RecorderManager.managers.get("gui_manager")
         presentation_manager = RecorderManager.managers.get("presentation_manager")
         state_manager = RecorderManager.managers.get("state_manager")
         control_panel_manager = RecorderManager.managers.get("control_panel_manager")
         system_manager = RecorderManager.managers.get("system_manager")
+
+        if not action_manager:
+            logger.error("RecorderManager : action_manager not registered")
+            return
 
         if not cloud_manager:
             logger.error("RecorderManager : cloud_manager not registered")
@@ -566,6 +592,9 @@ class RecorderManager:
             return
 
         match (manager, method):
+            case ("action_manager", "register_multiple_methods"):
+                action_manager.register_multiple_methods(self, *args[0])
+
             case ("cloud_manager", "is_authenticated"):
                 return cloud_manager.is_authenticated()
 

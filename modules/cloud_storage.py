@@ -66,8 +66,12 @@ class CloudStorageManager:
     def register_actions(self):
         to_register = [
             (
-                self.set_action,
-                "cloud.set_action"
+                self.authenticate,
+                "cloud.auth.start"
+            ),
+            (
+                self.set_dir_id,
+                "cloud.set.dir"
             )
         ]
 
@@ -103,10 +107,6 @@ class CloudStorageManager:
     # =============================
     # Internal methods
     # =============================
-    def _finalize_action(self, result: ActionResult, on_complete=None):
-        if on_complete is not None:
-            on_complete(result)
-
     def _on_restart_timer_finished(self):
         if not CloudStorageManager.enabled:
             return
@@ -154,6 +154,13 @@ class CloudStorageManager:
 
     def all_uploads_done(self):
         return len(self.provider.upload_queue) == 0
+
+    def authenticate(self, on_complete=None):
+        """Start auth by setting action to Action.AUTHENTICATING"""
+        result = self.set_action(Action.AUTHENTICATING)
+
+        if on_complete is not None:
+            on_complete(result)
 
     def get_remaining_uploads(self):
         return len(self.provider.upload_queue)
@@ -220,24 +227,16 @@ class CloudStorageManager:
         except Exception:
             logger.exception("CloudStorageManager : asyncio event loop error")
 
-    def set_action(self, s, on_complete=None):
+    def set_action(self, s, on_complete=None) -> ActionResult:
         if self.action == s:
             # Nothing to do
-            self._finalize_action(
-                ActionResult(success=False, error="Action already set."),
-                on_complete=on_complete
-            )
-            return
+            return ActionResult(success=False, error="Action already set.")
 
         if self.action == Action.AUTHENTICATING and s != Action.IDLE:
             logger.warning("CloudStorageManager : can't switch status to "
                             f"{s} - current status is Action.AUTHENTICATING")
             # self.route_call("gui_manager", "show_error", 404)
-            self._finalize_action(
-                ActionResult(success=False, error="Busy authenticating."),
-                on_complete=on_complete
-            )
-            return
+            return ActionResult(success=False, error="Busy authenticating.")
 
         self.action = s
 
@@ -266,15 +265,16 @@ class CloudStorageManager:
                         "set_folder_data",
                         self.dir_content
                     )
-                    self.set_action(Action.IDLE)
+                    result = self.set_action(Action.IDLE)
+                    return result
 
             case Action.DOWNLOADING_FILE:
                 logger.info("CloudStorageManager : DOWNLOADING_FILE")
 
                 if not self.is_internet_available():
                     self.route_call("gui_manager", "show_error", 102)
-                    self.set_action(Action.IDLE)
-                    return
+                    result = self.set_action(Action.IDLE)
+                    return result
 
                 future = asyncio.run_coroutine_threadsafe(
                     self.provider.download_file(self.presentation),
@@ -290,34 +290,26 @@ class CloudStorageManager:
                                       "- will not attempt to open file")
                         self.route_call(
                             "gui_manager", "show_error", 405)
-                        self._finalize_action(
-                            ActionResult(
+                        return ActionResult(
                                 success=False, error="Download failed."
-                            ), on_complete=on_complete
-                        )
-                        return
+                            )
                     else:
                         self.on_download_complete(result)
-                        self._finalize_action(
-                            ActionResult(success=True), on_complete=on_complete
-                        )
-                        return
+                        return ActionResult(success=True)
                 except FutureTimeoutError:
                     logger.error("CloudStorageManager : download timed out")
                     future.cancel()
                     self.route_call("gui_manager", "show_error", 405)
-                    self.set_action(Action.IDLE)
-                    return
+                    result = self.set_action(Action.IDLE)
+                    return result
                 except Exception as e:
                     logger.error("CloudStorageManager : error while waiting "
                                   f"for download: {e}")
                     self.route_call("gui_manager", "show_error", 405)
-                    self.set_action(Action.IDLE)
-                    return
+                    result = self.set_action(Action.IDLE)
+                    return result
 
-        self._finalize_action(
-            ActionResult(success=True), on_complete=on_complete
-        )
+        return ActionResult(success=True)
 
     def set_dir_id(self, id):
         """Change directory by directory id

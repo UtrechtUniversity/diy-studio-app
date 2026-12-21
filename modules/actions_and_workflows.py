@@ -15,9 +15,13 @@ ACTION_CATALOGUE = {
         conds=[],
         params=[]
     ),
-    "cloud.set_action": ActionProperties(
+    "cloud.auth.start": ActionProperties(
         conds=[],
-        params=["action"]
+        params=[]
+    ),
+    "cloud.set.dir": ActionProperties(
+        conds=[],
+        params=["id"]
     ),
     "gui.browser.close": ActionProperties(
         conds=[],
@@ -27,11 +31,11 @@ ACTION_CATALOGUE = {
         conds=[],
         params=[]
     ),
-    "gui.menu.set_button_active": ActionProperties(
+    "gui.menu.button.activate": ActionProperties(
         conds=[],
         params=["name"]
     ),
-    "gui.menu.set_unlock_index": ActionProperties(
+    "gui.menu.button.unlock": ActionProperties(
         conds=[],
         params=["index"]
     ),
@@ -42,7 +46,15 @@ ACTION_CATALOGUE = {
     "gui.page.leave": ActionProperties(
         conds=[],
         params=["page"]
-    )
+    ),
+    "obs.projector.close": ActionProperties(
+        conds=[],
+        params=[]
+    ),
+    "obs.projector.open": ActionProperties(
+        conds=[],
+        params=["preview"]
+    ),
 }
 
 WORKFLOW_CATALOGUE = {

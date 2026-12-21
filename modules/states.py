@@ -37,9 +37,12 @@ class State:
 class StateLogin1(State):
     def enter(self):
         return Workflow([
-            ActionRequest("gui.hide_streamdeck_update_window"),
             ActionRequest(
-                "gui.menu.set_button_active",
+                "gui.hide_streamdeck_update_window",
+                {}
+            ),
+            ActionRequest(
+                "gui.menu.button.activate",
                 {"name": ButtonsMenu.LOGIN.value}
             ),
             ActionRequest(
@@ -61,16 +64,16 @@ class StateLogin2(State):
     def enter(self):
         return Workflow([
             ActionRequest(
-                "gui.menu.set_button_active",
+                "gui.menu.button.activate",
                 {"name": ButtonsMenu.LOGIN.value}
             ),
             ActionRequest(
-                "gui.menu.set_unlock_index",
+                "gui.menu.button.unlock",
                 {"index": 0}
             ),
             ActionRequest(
-                "cloud.set_action",
-                {"action": CloudStorageAction.AUTHENTICATING}
+                "cloud.auth.start",
+                {}
             ),
             ActionRequest(
                 "gui.page.enter",
@@ -91,11 +94,11 @@ class StateTutorial(State):
     def enter(self):
         return Workflow([
             ActionRequest(
-                "gui.menu.set_button_active",
+                "gui.menu.button.activate",
                 {"name": ButtonsMenu.TUTORIAL.value}
             ),
             ActionRequest(
-                "gui.menu.set_unlock_index",
+                "gui.menu.button.unlock",
                 {"index": 1}
             ),
             ActionRequest(
@@ -120,11 +123,11 @@ class StateVideotype1(State):
     def enter(self):
         return Workflow([
             ActionRequest(
-                "gui.menu.set_button_active",
+                "gui.menu.button.activate",
                 {"name": ButtonsMenu.VIDEOTYPE.value}
             ),
             ActionRequest(
-                "gui.menu.set_unlock_index",
+                "gui.menu.button.unlock",
                 {"index": 2}
             ),
             ActionRequest(
@@ -143,26 +146,62 @@ class StateVideotype1(State):
 
 class StateVideotype2(State):
     def enter(self):
-        State.manager.route_call("recorder_manager", "open_projector")
-        State.manager.route_call("gui_manager", "menu.set_btn_active",
-                                 ButtonsMenu.VIDEOTYPE.value)
-        State.manager.route_call("gui_manager", "view_page", Pages.VIDEOTYPE_2)
+        return Workflow([
+            ActionRequest(
+                "obs.projector.open",
+                {"preview": False}
+            ),
+            ActionRequest(
+                "gui.menu.button.activate",
+                {"name": ButtonsMenu.VIDEOTYPE.value}
+            ),
+            ActionRequest(
+                "gui.page.enter",
+                {"page": Pages.VIDEOTYPE_2}
+            )
+        ])
 
     def leave(self):
-        State.manager.route_call("gui_manager", "close_obs_projector")
-        State.manager.route_call("gui_manager", "leave_page", Pages.VIDEOTYPE_2)
+        return Workflow([
+            ActionRequest(
+                "obs.projector.close",
+                {}
+            ),
+            ActionRequest(
+                "gui.page.leave",
+                {"page": Pages.VIDEOTYPE_2}
+            )
+        ])
 
 
 class StatePowerpoint(State):
     def enter(self):
-        State.manager.route_call("cloud_manager", "set_dir_id", "current")
-        State.manager.route_call("gui_manager", "menu.set_btn_active",
-                                 ButtonsMenu.POWERPOINT.value)
-        State.manager.route_call("gui_manager", "menu.set_unlock_index", 3)
-        State.manager.route_call("gui_manager", "view_page", Pages.POWERPOINT)
+        return Workflow([
+            ActionRequest(
+                "cloud.set.dir",
+                {"id": "current"}
+            ),
+            ActionRequest(
+                "gui.menu.button.activate",
+                {"name": ButtonsMenu.POWERPOINT.value}
+            ),
+            ActionRequest(
+                "gui.menu.button.unlock",
+                {"index": 3}
+            ),
+            ActionRequest(
+                "gui.page.enter",
+                {"page": Pages.POWERPOINT}
+            )
+        ])
 
     def leave(self):
-        State.manager.route_call("gui_manager", "leave_page", Pages.POWERPOINT)
+        return Workflow([
+            ActionRequest(
+                "gui.page.leave",
+                {"page": Pages.POWERPOINT}
+            )
+        ])
 
 
 class StateCalibration1(State):
@@ -194,11 +233,20 @@ class StateCalibration2(State):
 
 class StateCalibrationHelp(State):
     def enter(self):
-        State.manager.route_call("gui_manager", "view_page", Pages.CALIBRATION_HELP)
+        return Workflow([
+            ActionRequest(
+                "gui.page.enter",
+                {"page": Pages.CALIBRATION_HELP}
+            )
+        ])
 
     def leave(self):
-        State.manager.route_call("gui_manager", "leave_page",
-                                 Pages.CALIBRATION_HELP)
+        return Workflow([
+            ActionRequest(
+                "gui.page.leave",
+                {"page": Pages.CALIBRATION_HELP}
+            )
+        ])
 
 
 class StateControls1(State):
@@ -214,18 +262,38 @@ class StateControls1(State):
 
 class StateControls2(State):
     def enter(self):
-        State.manager.route_call("gui_manager", "view_page", Pages.CONTROLS_2)
+        return Workflow([
+            ActionRequest(
+                "gui.page.enter",
+                {"page": Pages.CONTROLS_2}
+            )
+        ])
 
     def leave(self):
-        State.manager.route_call("gui_manager", "leave_page", Pages.CONTROLS_2)
+        return Workflow([
+            ActionRequest(
+                "gui.page.leave",
+                {"page": Pages.CONTROLS_2}
+            )
+        ])
 
 
 class StateControls3(State):
     def enter(self):
-        State.manager.route_call("gui_manager", "view_page", Pages.CONTROLS_3)
+        return Workflow([
+            ActionRequest(
+                "gui.page.enter",
+                {"page": Pages.CONTROLS_3}
+            )
+        ])
 
     def leave(self):
-        State.manager.route_call("gui_manager", "leave_page", Pages.CONTROLS_3)
+        return Workflow([
+            ActionRequest(
+                "gui.page.leave",
+                {"page": Pages.CONTROLS_3}
+            )
+        ])
 
 
 class StateRecordOverview(State):

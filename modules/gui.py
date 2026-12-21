@@ -88,6 +88,7 @@ class Pages(Enum):
     RECORD_REVIEW = "record_review"
     END = "end"
 
+
 class GuiManager:
     """
     Manager for all GUI-related tasks.
@@ -519,6 +520,10 @@ class GuiManager:
             (
                 self.close_browser,
                 "gui.browser.close"
+            ),
+            (
+                self.close_obs_projector,
+                "obs.projector.close"
             ),
             (
                 self.hide_streamdeck_update_window,
@@ -1081,7 +1086,7 @@ class GuiManager:
         self.pages[Pages.CALIBRATION_2].set_passed_soundcheck()
 
     # RECORDER / OBS
-    def close_obs_projector(self, preview=False):
+    def close_obs_projector(self, preview=False, on_complete=None):
         if preview:
             windows = window_manager.getWindowsWithTitle(
                 "Projector - Preview")
@@ -1091,6 +1096,9 @@ class GuiManager:
 
         for window in windows:
             window.close()
+
+        if on_complete is not None:
+            on_complete(ActionResult(success=True))
 
     def start_recorder(self):
         cwd = os.getcwd()
