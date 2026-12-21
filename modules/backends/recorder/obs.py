@@ -668,6 +668,7 @@ class ObsRecorder:
         )
 
     def open_projector(self, preview):
+        """Send request to OBS to open a projector."""
         result = ObsResult(status=True, data={})
 
         if preview:
@@ -867,8 +868,12 @@ class ObsRecorder:
                 )
 
     def switch_scenes(self, preview_scene=None, program_scene=None):
+        """Request OBS to change either preview or program scene."""
+        preview = ObsResult(status=True, data={})
+        program = ObsResult(status=True, data={})
+
         if preview_scene is not None:
-            self._safe_call(
+            preview = self._safe_call(
                 ObsRequest(
                     ObsCommand.SET_PREVIEW_SCENE,
                     {"scene": preview_scene}
@@ -876,12 +881,23 @@ class ObsRecorder:
             )
 
         if program_scene is not None:
-            self._safe_call(
+            program = self._safe_call(
                 ObsRequest(
                     ObsCommand.SET_PROGRAM_SCENE,
                     {"scene": program_scene}
                 )
             )
+
+        return [
+            (
+                preview.status,
+                preview.error if preview.error is not None else ""
+            ),
+            (
+                program.status,
+                program.error if program.error is not None else ""
+            )
+        ]
 
     def start_outro_timer(self):
         def on_outro_end():

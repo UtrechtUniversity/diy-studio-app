@@ -531,11 +531,11 @@ class GuiManager:
             ),
             (
                 self.menu.set_btn_active,
-                "gui.menu.set_button_active"
+                "gui.menu.button.activate"
             ),
             (
                 self.menu.set_unlock_index,
-                "gui.menu.set_unlock_index"
+                "gui.menu.button.unlock"
             ),
             (
                 self.view_page,
@@ -1088,15 +1088,20 @@ class GuiManager:
 
     # RECORDER / OBS
     def close_obs_projector(self, preview=False, on_complete=None):
-        if preview:
-            windows = window_manager.getWindowsWithTitle(
-                "Projector - Preview")
-        else:
-            windows = window_manager.getWindowsWithTitle(
-                "Projector - Program")
+        enabled = self.managers["action_manager"].get_property(
+            "recorder.projector.enabled"
+        )
 
-        for window in windows:
-            window.close()
+        if enabled:
+            if preview:
+                windows = window_manager.getWindowsWithTitle(
+                    "Projector - Preview")
+            else:
+                windows = window_manager.getWindowsWithTitle(
+                    "Projector - Program")
+
+            for window in windows:
+                window.close()
 
         if on_complete is not None:
             on_complete(ActionResult(success=True))
@@ -1603,9 +1608,6 @@ class GuiManager:
             case ("action_manager", "register_multiple_methods"):
                 action_manager.register_multiple_methods(self, args[0])
 
-            case ("control_panel_manager", "on_gui_loaded"):
-                control_panel_manager.on_gui_loaded()
-
             case ("cloud_manager", "all_uploads_done"):
                 return cloud_manager.all_uploads_done()
 
@@ -1626,9 +1628,6 @@ class GuiManager:
 
             case ("cloud_manager", "uploads"):
                 return cloud_manager.uploads
-
-            case ("presentation_manager", "on_gui_loaded"):
-                presentation_manager.on_gui_loaded()
 
             case ("presentation_manager", "open_presentation"):
                 presentation = args[0] if args else "DEFAULT"
@@ -1678,9 +1677,6 @@ class GuiManager:
 
             case ("state_manager", "goto"):
                 state_manager.goto(args[0])
-
-            case ("state_manager", "on_gui_loaded"):
-                state_manager.on_gui_loaded()
 
             case ("system_manager", "set_shutdown_type_to_reboot"):
                 system_manager.shutdown_type = "r"

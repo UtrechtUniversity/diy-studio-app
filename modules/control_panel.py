@@ -51,10 +51,8 @@ class ControlPanelManager:
             )
         ]
 
-        self.route_call(
-            "action_manager",
-            "register_mutiple_methods",
-            to_register
+        self.managers["action_manager"].register_multiple_methods(
+            self, to_register
         )
 
     # =============================
@@ -64,9 +62,11 @@ class ControlPanelManager:
     # =============================
     # Public methods
     # =============================
-    def on_gui_loaded(self):
+    def on_gui_loaded(self, on_complete):
         if ControlPanelManager.enabled and self._panel is not None:
             self._panel.start()
+
+        on_complete(ActionResult(success=True))
 
     def on_recording_started(self):
         if ControlPanelManager.enabled and self._panel is not None:
@@ -84,15 +84,10 @@ class ControlPanelManager:
     # Outbound communication
     # =============================
     def route_call(self, manager, method, *args, **kwargs):
-        action_manager =  ControlPanelManager.managers.get("action_manager")
         presentation_manager = ControlPanelManager.managers.get("presentation_manager")
         recorder_manager = ControlPanelManager.managers.get("recorder_manager")
         state_manager = ControlPanelManager.managers.get("state_manager")
         gui_manager = ControlPanelManager.managers.get("gui_manager")
-
-        if not action_manager:
-            logger.error("ControlPanelManager : action_manager not registered")
-            return
 
         if not presentation_manager:
             logger.error("ControlPanelManager : presentation_manager not registered")
@@ -111,9 +106,6 @@ class ControlPanelManager:
             return
 
         match (manager, method):
-            case ("action_manager", "register_multiple_methods"):
-                action_manager.register_multiple_methods(self, args[0])
-
             case ("presentation_manager", "pp_rewind"):
                 presentation_manager.pp_rewind()
 

@@ -60,20 +60,20 @@ class PresentationManager:
             )
         ]
 
-        self.route_call(
-            "action_manager",
-            "register_mutiple_methods",
-            to_register
+        self.managers["action_manager"].register_multiple_methods(
+            self, to_register
         )
 
     # =============================
     # Post-UI-initialization setup
     # =============================
-    def on_gui_loaded(self):
+    def on_gui_loaded(self, on_complete):
         if PresentationManager.enabled:
             self._app.queue_task(self._app.task, Action.START_SLIDESHOW)
         else:
             logger.info("PresentationManager : module not enabled")
+
+        on_complete(ActionResult(success=True))
 
     # =============================
     # Private methods
@@ -141,13 +141,8 @@ class PresentationManager:
     # Outbound communication
     # =============================
     def route_call(self, manager, method, *args, **kwargs):
-        action_manager = PresentationManager.managers.get("action_manager")
         gui_manager = PresentationManager.managers.get("gui_manager")
         recorder_manager = PresentationManager.managers.get("recorder_manager")
-
-        if not action_manager:
-            logger.error("ControlPanelManager : action_manager not registered")
-            return
 
         if not gui_manager:
             logger.error("ControlPanelManager : gui_manager not registered")
@@ -158,9 +153,6 @@ class PresentationManager:
             return
 
         match (manager, method):
-            case ("action_manager", "register_multiple_methods"):
-                action_manager.register_multiple_methods(self, args[0])
-
             case ("gui_manager", "show_error"):
                 gui_manager.call_on_ui_thread(method, *args, **kwargs)
 

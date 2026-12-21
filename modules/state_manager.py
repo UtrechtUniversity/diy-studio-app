@@ -76,10 +76,8 @@ class StateManager:
             )
         ]
 
-        self.route_call(
-            "action_manager",
-            "register_mutiple_methods",
-            to_register
+        self.managers["action_manager"].register_multiple_methods(
+            self, to_register
         )
 
     # =============================
@@ -121,8 +119,10 @@ class StateManager:
     # =============================
     # Public methods
     # =============================
-    def on_gui_loaded(self):
+    def on_gui_loaded(self, on_complete):
+        """Initiate the transition to the starting state."""
         self.change_state(self.starting_state)
+        on_complete(ActionResult(success=True))
 
     def change_state(self, newstate: State):
         """Change state and lock this process using Action.TRANSITIONING
@@ -287,7 +287,6 @@ class StateManager:
     # Outbound communication
     # =============================
     def route_call(self, manager, method, *args, **kwargs):
-        action_manager = StateManager.managers.get("action_manager")
         audio_manager = StateManager.managers.get("audio_manager")
         control_panel_manager = StateManager.managers.get("control_panel_manager")
         cloud_manager = StateManager.managers.get("cloud_manager")
@@ -295,10 +294,6 @@ class StateManager:
         presentation_manager = StateManager.managers.get("presentation_manager")
         recorder_manager = StateManager.managers.get("recorder_manager")
         system_manager = StateManager.managers.get("system_manager")
-
-        if not action_manager:
-            logger.error("GuiManager : action_manager not registered")
-            return
 
         if not audio_manager:
             logger.error("StateManager : audio_manager not registered")
@@ -329,12 +324,6 @@ class StateManager:
             return
 
         match (manager, method):
-            case ("action_manager", "queue"):
-                action_manager.queue(*args, **kwargs)
-
-            case ("action_manager", "register_multiple_methods"):
-                action_manager.register_multiple_methods(self, args[0])
-
             case ("audio_manager", "start_mic_check"):
                 audio_manager.start_mic_check()
 

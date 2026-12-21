@@ -75,10 +75,8 @@ class CloudStorageManager:
             )
         ]
 
-        self.route_call(
-            "action_manager",
-            "register_mutiple_methods",
-            to_register
+        self.managers["action_manager"].register_multiple_methods(
+            self, to_register
         )
 
     # =========================================
@@ -95,7 +93,10 @@ class CloudStorageManager:
         self.asyncio_thread.start()
 
     def shutdown(self):
-        """Stops the Asyncio event loop and joins the thread"""
+        """Stops the Asyncio event loop and joins the thread."""
+        if self.loop is None:
+            return
+
         logger.info("CloudStorageManager : stopping Asyncio event loop and "
                     "joining thread")
         self.loop.call_soon_threadsafe(self.loop.stop)
@@ -314,7 +315,7 @@ class CloudStorageManager:
 
         return ActionResult(success=True)
 
-    def set_dir_id(self, id):
+    def set_dir_id(self, id, on_complete=None):
         """Change directory by directory id
 
         This function will be called by:
@@ -323,7 +324,10 @@ class CloudStorageManager:
         """
         if id != "current":
             self.dir_id = id
-        self.set_action(Action.REQUESTING_FOLDER)
+        result = self.set_action(Action.REQUESTING_FOLDER)
+
+        if on_complete is not None:
+            on_complete(result)
 
     def set_presentation(self, index):
         """Register the chosen presentation, then download
@@ -477,17 +481,10 @@ class CloudStorageManager:
     # Outbound communication
     # =============================
     def route_call(self, manager, method, *args, **kwargs):
-        action_manager = CloudStorageManager.managers.get("action_manager")
         gui_manager = CloudStorageManager.managers.get("gui_manager")
         presentation_manager = CloudStorageManager.managers.get(
             "presentation_manager"
             )
-
-        if not action_manager:
-            logger.error(
-                "CloudStorageManager : action_manager not registered"
-            )
-            return
 
         if not gui_manager:
             logger.error("CloudStorageManager : gui_manager not registered")
@@ -500,9 +497,6 @@ class CloudStorageManager:
             return
 
         match (manager, method):
-            case ("action_manager", "register_multiple_methods"):
-                action_manager.register_multiple_methods(self, args[0])
-
             case ("gui_manager", "on_auth_failed"):
                 gui_manager.call_on_ui_thread(method, args[0])
 

@@ -208,8 +208,8 @@ class StateCalibration1(State):
     def enter(self):
         State.manager.route_call("recorder_manager",
                                  "switch_scenes",
-                                 preview_scene = "NoPreview",
-                                 program_scene = "Program-DeskHeight")
+                                 preview_scene="NoPreview",
+                                 program_scene="Program-DeskHeight")
         State.manager.route_call("recorder_manager", "open_projector")
         State.manager.route_call("gui_manager", "menu.set_btn_active",
                                  ButtonsMenu.CALIBRATION.value)

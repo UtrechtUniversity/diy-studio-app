@@ -24,11 +24,15 @@ ActionManager.queue after the previous one has reported completion.
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
-from enum import Enum
 from functools import partial
 from operator import eq, ge, gt, le, lt
 
-from modules.actions_and_workflows import ACTION_CATALOGUE, WORKFLOW_CATALOGUE
+from modules.action_catalogue import (
+    ACTION_CATALOGUE,
+    PROPERTIES_CATALOGUE,
+    WORKFLOW_CATALOGUE,
+)
+from modules.action_models import Compare, Condition
 
 logger = logging.getLogger(__name__)
 
@@ -40,14 +44,6 @@ class ActionRequest:
         self.params = dict(params) if params is not None else {}
 
 
-class Compare(Enum):
-    EQUAL = "equal"
-    GREATER = "greater"
-    LESS = "less"
-    EQUAL_OR_GREATER = "equal or greater"
-    EQUAL_OR_LESS = "equal or less"
-
-
 _COMPARISONS = {
     Compare.EQUAL: eq,
     Compare.GREATER: gt,
@@ -55,13 +51,6 @@ _COMPARISONS = {
     Compare.EQUAL_OR_GREATER: ge,
     Compare.EQUAL_OR_LESS: le
 }
-
-
-@dataclass
-class Condition:
-    property: str
-    operator: Compare = Compare.EQUAL
-    value: int | str | bool = 0
 
 
 @dataclass
@@ -225,12 +214,14 @@ class Action:
         self.handlers.append(Registration(manager, method))
 
     def unregister_method(self, manager, method):
-        for registration in self.handlers:
+        """Remove a previously registered action handler."""
+        for index, registration in enumerate(self.handlers):
             if (
                 registration.manager == manager
-                and registration.method == method
+                and registration.ref == method
             ):
-              self.handlers.pop(registration)
+              self.handlers.pop(index)
+              return
 
 
 class ActionRun:
@@ -373,6 +364,7 @@ class ActionManager:
         self._queue_task = queue_task
         self._running = set()
         self.actions = {}
+        self.registered_properties = {}
         self.workflows = {}
 
         # Action definitions
@@ -384,7 +376,9 @@ class ActionManager:
                 params=list(properties.params)
             )
 
-        self.registered_properties = {}
+        # Property definitions
+        for property in PROPERTIES_CATALOGUE:
+            self.registered_properties[property] = None
 
         # Workflow definitions
         for key, requests in WORKFLOW_CATALOGUE.items():
@@ -493,7 +487,15 @@ class ActionManager:
 
     def get_property(self, key):
         """Read a registered property's current value on the GUI thread."""
-        return self.registered_properties[key]()
+        if key not in self.registered_properties:
+            raise KeyError(f"Unknown property: {key}")
+
+        getter = self.registered_properties[key]
+
+        if getter is None:
+            raise RuntimeError(f"No getter registered for property: {key}")
+
+        return getter()
 
     def on_action_run_finished(self, action_run: ActionRun, result: ActionResult):
         """Submit a final result from any thread."""
@@ -519,22 +521,38 @@ class ActionManager:
         """Add a method to the list of an Action's registers."""
         action = self.actions.get(key)
         if action is None:
-            return
+             raise ValueError(f"Unknown action: {key}")
+
         action.register_method(manager, method)
 
     def register_multiple_methods(
-        self, manager, methods: list[tuple[str, Callable]]
+        self, manager, methods: list[tuple[Callable, str]]
     ):
         """Register multiple methods in one call by providing a list.
 
-        Each item in the list should be a tuple containing manager,
-        method and key."""
+        Each item in the list should be a tuple containing
+        method and key.
+        """
         for method, key in methods:
             self.register_method(manager, method, key)
 
-    def register_property(self, key, getter):
-        """Register a callable that returns the property's current value."""
-        if key in self.registered_properties:
+    def register_multiple_properties(
+        self, properties: list[tuple[Callable, str]]
+    ):
+        """Register multiple properties in one call by providing a list.
+
+        Each item in the list should be a tuple containing
+        getter and key.
+        """
+        for getter, key in properties:
+            self.register_property(getter, key)
+
+    def register_property(self, getter, key):
+        """Register a getter for a declared property."""
+        if key not in self.registered_properties:
+            raise ValueError(f"Unknown property: {key}")
+
+        if self.registered_properties[key] is not None:
             raise ValueError(f"Property already registered: {key}")
 
         if not callable(getter):
@@ -573,4 +591,7 @@ class ActionManager:
 
     def unregister_property(self, key):
         """Remove a registered property, if present."""
-        self.registered_properties.pop(key, None)
+        property = self.registered_properties.get(key, None)
+
+        if property is not None:
+            self.registered_properties[key] = None

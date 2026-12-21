@@ -1,14 +1,7 @@
 # Copyright © 2026 Utrecht University
 # Licensed under the EUPL v1.2
 
-from dataclasses import dataclass
-
-
-@dataclass (frozen=True)
-class ActionProperties:
-    conds: list
-    params: list
-
+from modules.action_models import ActionProperties
 
 ACTION_CATALOGUE = {
     "audio.mic_check.start": ActionProperties(
@@ -59,7 +52,15 @@ ACTION_CATALOGUE = {
         conds=[],
         params=["preview"]
     ),
+    "recorder.scenes.switch": ActionProperties(
+        conds=[],
+        params=["preview_scene", "program_scene"]
+    )
 }
+
+PROPERTIES_CATALOGUE = [
+    "recorder.projector.enabled"
+]
 
 WORKFLOW_CATALOGUE = {
     "record": [

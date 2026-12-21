@@ -89,12 +89,25 @@ class RecorderManager:
             (
                 self.open_projector,
                 "obs.projector.open"
+            ),
+            (
+                self.switch_scenes,
+                "recorder.scenes.switch"
             )
         ]
 
-        self.route_call(
-            "action_manager",
-            "register_mutiple_methods",
+        self.managers["action_manager"].register_multiple_methods(
+            self, to_register
+        )
+
+        to_register = [
+            (
+                self.get_projector_enabled,
+                "recorder.projector.enabled"
+            )
+        ]
+
+        self.managers["action_manager"].register_multiple_properties(
             to_register
         )
 
@@ -165,6 +178,9 @@ class RecorderManager:
     # =============================
     # Public methods
     # =============================
+    def get_projector_enabled(self):
+        return self.projector_enabled
+
     def on_force_stop_recording(self, output_path):
         self.videopath = output_path
 
@@ -537,8 +553,28 @@ class RecorderManager:
         self.static_bg_index = index
         self.recorder.set_index_static_bg(self.static_bg_index)
 
-    def switch_scenes(self, preview_scene = None, program_scene = None):
-        self.recorder.switch_scenes(preview_scene, program_scene)
+    def switch_scenes(
+        self, preview_scene=None, program_scene=None, on_complete=None
+    ):
+        """Request a scene change for preview and/or program monitor."""
+        result = ActionResult(success=True)
+
+        results = self.recorder.switch_scenes(
+            preview_scene, program_scene
+        )
+
+        preview_success, preview_error = results[0]
+        program_success, program_error = results[1]
+
+        if not preview_success:
+            result = ActionResult(success=False, error=preview_error)
+
+        if not program_success:
+            # If both fail, this will overwrite preview_error
+            result = ActionResult(success=False, error=program_error)
+
+        if on_complete is not None:
+            on_complete(result)
 
     def switch_scene_to_videotype(self):
         match self.videotype_index:
@@ -555,17 +591,12 @@ class RecorderManager:
     # Outbound communication
     # =============================
     def route_call(self, manager, method, *args, **kwargs):
-        action_manager = RecorderManager.managers.get("action_manager")
         cloud_manager = RecorderManager.managers.get("cloud_manager")
         gui_manager = RecorderManager.managers.get("gui_manager")
         presentation_manager = RecorderManager.managers.get("presentation_manager")
         state_manager = RecorderManager.managers.get("state_manager")
         control_panel_manager = RecorderManager.managers.get("control_panel_manager")
         system_manager = RecorderManager.managers.get("system_manager")
-
-        if not action_manager:
-            logger.error("RecorderManager : action_manager not registered")
-            return
 
         if not cloud_manager:
             logger.error("RecorderManager : cloud_manager not registered")
@@ -592,9 +623,6 @@ class RecorderManager:
             return
 
         match (manager, method):
-            case ("action_manager", "register_multiple_methods"):
-                action_manager.register_multiple_methods(self, args[0])
-
             case ("cloud_manager", "is_authenticated"):
                 return cloud_manager.is_authenticated()
 
