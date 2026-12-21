@@ -206,19 +206,43 @@ class StatePowerpoint(State):
 
 class StateCalibration1(State):
     def enter(self):
-        State.manager.route_call("recorder_manager",
-                                 "switch_scenes",
-                                 preview_scene="NoPreview",
-                                 program_scene="Program-DeskHeight")
-        State.manager.route_call("recorder_manager", "open_projector")
-        State.manager.route_call("gui_manager", "menu.set_btn_active",
-                                 ButtonsMenu.CALIBRATION.value)
-        State.manager.route_call("gui_manager", "menu.set_unlock_index", 4)
-        State.manager.route_call("gui_manager", "view_page", Pages.CALIBRATION_1)
+        return Workflow([
+            ActionRequest(
+                "recorder.scenes.switch",
+                {
+                    "preview_scene": "NoPreview",
+                    "program_scene": "Program-DeskHeight"
+                }
+            ),
+            ActionRequest(
+                "obs.projector.open",
+                {"preview": False}
+            ),
+            ActionRequest(
+                "gui.menu.button.activate",
+                {"name": ButtonsMenu.CALIBRATION.value}
+            ),
+            ActionRequest(
+                "gui.menu.button.unlock",
+                {"index": 4}
+            ),
+            ActionRequest(
+                "gui.page.enter",
+                {"page": Pages.CALIBRATION_1}
+            )
+        ])
 
     def leave(self):
-        State.manager.route_call("gui_manager", "close_obs_projector")
-        State.manager.route_call("gui_manager", "leave_page", Pages.CALIBRATION_1)
+        return Workflow([
+            ActionRequest(
+                "obs.projector.close",
+                {}
+            ),
+            ActionRequest(
+                "gui.page.leave",
+                {"page": Pages.CALIBRATION_1}
+            )
+        ])
 
 
 class StateCalibration2(State):
