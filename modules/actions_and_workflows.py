@@ -27,6 +27,10 @@ ACTION_CATALOGUE = {
         conds=[],
         params=[]
     ),
+    "gui.event.loaded": ActionProperties(
+        conds=[],
+        params=[]
+    ),
     "gui.hide_streamdeck_update_window": ActionProperties(
         conds=[],
         params=[]

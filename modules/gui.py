@@ -649,9 +649,10 @@ class GuiManager:
             logger.info("GuiManager : GUI loaded")
             self.app_window = app_windows[0]
             self.app_window.raiseWindow()
-            self.route_call("control_panel_manager", "on_gui_loaded")
-            self.route_call("state_manager", "on_gui_loaded")
-            self.route_call("presentation_manager", "on_gui_loaded")
+
+            # Trigger 'loaded' event
+            self.route_call("action_manager", "queue", "gui.event.loaded")
+
             self.set_videobg(0)
             self._start_tick()
 
@@ -1596,6 +1597,9 @@ class GuiManager:
             return
 
         match (manager, method):
+            case ("action_manager", "queue"):
+                action_manager.queue(*args, **kwargs)
+
             case ("action_manager", "register_multiple_methods"):
                 action_manager.register_multiple_methods(self, args[0])
 

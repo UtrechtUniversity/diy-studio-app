@@ -69,7 +69,18 @@ class StateManager:
         State.manager = self
 
     def register_actions(self):
-        pass
+        to_register = [
+            (
+                self.on_gui_loaded,
+                "gui.event.loaded"
+            )
+        ]
+
+        self.route_call(
+            "action_manager",
+            "register_mutiple_methods",
+            to_register
+        )
 
     # =============================
     # Private methods
@@ -111,8 +122,6 @@ class StateManager:
     # Public methods
     # =============================
     def on_gui_loaded(self):
-        # Set first state (called by GuiManager)
-        StateManager.managers["cloud_manager"].setup()
         self.change_state(self.starting_state)
 
     def change_state(self, newstate: State):
@@ -282,10 +291,10 @@ class StateManager:
         audio_manager = StateManager.managers.get("audio_manager")
         control_panel_manager = StateManager.managers.get("control_panel_manager")
         cloud_manager = StateManager.managers.get("cloud_manager")
+        gui_manager = StateManager.managers.get("gui_manager")
         presentation_manager = StateManager.managers.get("presentation_manager")
         recorder_manager = StateManager.managers.get("recorder_manager")
         system_manager = StateManager.managers.get("system_manager")
-        gui_manager = StateManager.managers.get("gui_manager")
 
         if not action_manager:
             logger.error("GuiManager : action_manager not registered")
@@ -303,6 +312,10 @@ class StateManager:
             logger.error("StateManager : cloud_manager not registered")
             return
 
+        if not gui_manager:
+            logger.error("StateManager : gui_manager not registered")
+            return
+
         if not presentation_manager:
             logger.error("StateManager : presentation_manager not registered")
             return
@@ -315,13 +328,12 @@ class StateManager:
             logger.error("StateManager : system_manager not registered")
             return
 
-        if not gui_manager:
-            logger.error("StateManager : gui_manager not registered")
-            return
-
         match (manager, method):
             case ("action_manager", "queue"):
                 action_manager.queue(*args, **kwargs)
+
+            case ("action_manager", "register_multiple_methods"):
+                action_manager.register_multiple_methods(self, args[0])
 
             case ("audio_manager", "start_mic_check"):
                 audio_manager.start_mic_check()

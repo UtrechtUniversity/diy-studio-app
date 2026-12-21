@@ -593,7 +593,7 @@ class RecorderManager:
 
         match (manager, method):
             case ("action_manager", "register_multiple_methods"):
-                action_manager.register_multiple_methods(self, *args[0])
+                action_manager.register_multiple_methods(self, args[0])
 
             case ("cloud_manager", "is_authenticated"):
                 return cloud_manager.is_authenticated()

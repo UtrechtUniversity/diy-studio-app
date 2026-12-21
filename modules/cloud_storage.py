@@ -157,6 +157,9 @@ class CloudStorageManager:
 
     def authenticate(self, on_complete=None):
         """Start auth by setting action to Action.AUTHENTICATING"""
+        if self.loop is None:
+            self.setup()
+
         result = self.set_action(Action.AUTHENTICATING)
 
         if on_complete is not None:
@@ -498,7 +501,7 @@ class CloudStorageManager:
 
         match (manager, method):
             case ("action_manager", "register_multiple_methods"):
-                action_manager.register_multiple_methods(self, *args[0])
+                action_manager.register_multiple_methods(self, args[0])
 
             case ("gui_manager", "on_auth_failed"):
                 gui_manager.call_on_ui_thread(method, args[0])

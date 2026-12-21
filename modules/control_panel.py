@@ -2,6 +2,8 @@
 # Licensed under the EUPL v1.2
 
 import logging
+
+from modules.action_manager import ActionResult
 from modules.backends.control_panel.stream_deck import StreamDeck
 
 logger = logging.getLogger(__name__)
@@ -42,7 +44,18 @@ class ControlPanelManager:
         self.root_window = root_window
 
     def register_actions(self):
-        pass
+        to_register = [
+            (
+                self.on_gui_loaded,
+                "gui.event.loaded"
+            )
+        ]
+
+        self.route_call(
+            "action_manager",
+            "register_mutiple_methods",
+            to_register
+        )
 
     # =============================
     # Internal methods
@@ -71,10 +84,15 @@ class ControlPanelManager:
     # Outbound communication
     # =============================
     def route_call(self, manager, method, *args, **kwargs):
+        action_manager =  ControlPanelManager.managers.get("action_manager")
         presentation_manager = ControlPanelManager.managers.get("presentation_manager")
         recorder_manager = ControlPanelManager.managers.get("recorder_manager")
         state_manager = ControlPanelManager.managers.get("state_manager")
         gui_manager = ControlPanelManager.managers.get("gui_manager")
+
+        if not action_manager:
+            logger.error("ControlPanelManager : action_manager not registered")
+            return
 
         if not presentation_manager:
             logger.error("ControlPanelManager : presentation_manager not registered")
@@ -93,6 +111,9 @@ class ControlPanelManager:
             return
 
         match (manager, method):
+            case ("action_manager", "register_multiple_methods"):
+                action_manager.register_multiple_methods(self, args[0])
+
             case ("presentation_manager", "pp_rewind"):
                 presentation_manager.pp_rewind()
 

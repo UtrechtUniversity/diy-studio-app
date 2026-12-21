@@ -11,10 +11,11 @@ on Windows through the win32 COM interface.
 """
 
 import logging
+
+from modules.action_manager import ActionResult
 from modules.backends.presentation import Action
 from modules.backends.presentation.powerpoint import PowerPointApp
 from modules.backends.recorder import PresenterPosition
-from os.path import join
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +53,18 @@ class PresentationManager:
             PresentationManager.enabled = False
 
     def register_actions(self):
-        pass
+        to_register = [
+            (
+                self.on_gui_loaded,
+                "gui.event.loaded"
+            )
+        ]
+
+        self.route_call(
+            "action_manager",
+            "register_mutiple_methods",
+            to_register
+        )
 
     # =============================
     # Post-UI-initialization setup
@@ -129,10 +141,26 @@ class PresentationManager:
     # Outbound communication
     # =============================
     def route_call(self, manager, method, *args, **kwargs):
-        gui_manager = PresentationManager.managers["gui_manager"]
-        recorder_manager = PresentationManager.managers["recorder_manager"]
+        action_manager = PresentationManager.managers.get("action_manager")
+        gui_manager = PresentationManager.managers.get("gui_manager")
+        recorder_manager = PresentationManager.managers.get("recorder_manager")
+
+        if not action_manager:
+            logger.error("ControlPanelManager : action_manager not registered")
+            return
+
+        if not gui_manager:
+            logger.error("ControlPanelManager : gui_manager not registered")
+            return
+
+        if not recorder_manager:
+            logger.error("ControlPanelManager : recorder_manager not registered")
+            return
 
         match (manager, method):
+            case ("action_manager", "register_multiple_methods"):
+                action_manager.register_multiple_methods(self, args[0])
+
             case ("gui_manager", "show_error"):
                 gui_manager.call_on_ui_thread(method, *args, **kwargs)
 
