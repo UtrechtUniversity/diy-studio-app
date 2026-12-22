@@ -38,8 +38,7 @@ class StateLogin1(State):
     def enter(self):
         return Workflow([
             ActionRequest(
-                "gui.hide_streamdeck_update_window",
-                {}
+                "gui.hide_streamdeck_update_window"
             ),
             ActionRequest(
                 "gui.menu.button.activate",
@@ -110,8 +109,7 @@ class StateTutorial(State):
     def leave(self):
         return Workflow([
             ActionRequest(
-                "gui.browser.close",
-                {}
+                "gui.browser.close"
             ),
             ActionRequest(
                 "gui.page.leave",
@@ -164,8 +162,7 @@ class StateVideotype2(State):
     def leave(self):
         return Workflow([
             ActionRequest(
-                "obs.projector.close",
-                {}
+                "obs.projector.close"
             ),
             ActionRequest(
                 "gui.page.leave",
@@ -235,8 +232,7 @@ class StateCalibration1(State):
     def leave(self):
         return Workflow([
             ActionRequest(
-                "obs.projector.close",
-                {}
+                "obs.projector.close"
             ),
             ActionRequest(
                 "gui.page.leave",
@@ -247,12 +243,28 @@ class StateCalibration1(State):
 
 class StateCalibration2(State):
     def enter(self):
-        State.manager.route_call("audio_manager", "start_mic_check")
-        State.manager.route_call("gui_manager", "view_page", Pages.CALIBRATION_2)
+        return Workflow([
+            ActionRequest(
+                "audio.mic_check.start",
+                continue_on_failure=True
+            ),
+            ActionRequest(
+                "gui.page.enter",
+                {"page": Pages.CALIBRATION_2}
+            )
+        ])
 
     def leave(self):
-        State.manager.route_call("audio_manager", "stop_mic_check")
-        State.manager.route_call("gui_manager", "leave_page", Pages.CALIBRATION_2)
+        return Workflow([
+            ActionRequest(
+                "audio.mic_check.stop",
+                continue_on_failure=True
+            ),
+            ActionRequest(
+                "gui.page.leave",
+                {"page": Pages.CALIBRATION_2}
+            )
+        ])
 
 
 class StateCalibrationHelp(State):
@@ -275,13 +287,28 @@ class StateCalibrationHelp(State):
 
 class StateControls1(State):
     def enter(self):
-        State.manager.route_call("gui_manager", "menu.set_btn_active",
-                                 ButtonsMenu.CONTROLS.value)
-        State.manager.route_call("gui_manager", "menu.set_unlock_index", 5)
-        State.manager.route_call("gui_manager", "view_page", Pages.CONTROLS_1)
+        return Workflow([
+            ActionRequest(
+                "gui.menu.button.activate",
+                {"name": ButtonsMenu.CONTROLS.value}
+            ),
+            ActionRequest(
+                "gui.menu.button.unlock",
+                {"index": 5}
+            ),
+            ActionRequest(
+                "gui.page.enter",
+                {"page": Pages.CONTROLS_1}
+            )
+        ])
 
     def leave(self):
-        State.manager.route_call("gui_manager", "leave_page", Pages.CONTROLS_1)
+        return Workflow([
+            ActionRequest(
+                "gui.page.leave",
+                {"page": Pages.CONTROLS_1}
+            )
+        ])
 
 
 class StateControls2(State):

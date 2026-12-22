@@ -8,6 +8,10 @@ ACTION_CATALOGUE = {
         conds=[],
         params=[]
     ),
+    "audio.mic_check.stop": ActionProperties(
+        conds=[],
+        params=[]
+    ),
     "cloud.auth.start": ActionProperties(
         conds=[],
         params=[]

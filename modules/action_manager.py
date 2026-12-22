@@ -39,9 +39,10 @@ logger = logging.getLogger(__name__)
 
 class ActionRequest:
     """Describes an action and its parameters."""
-    def __init__(self, key, params=None):
+    def __init__(self, key, params=None, continue_on_failure=False):
         self.key = key
         self.params = dict(params) if params is not None else {}
+        self.continue_on_failure = continue_on_failure
 
 
 _COMPARISONS = {
@@ -95,6 +96,7 @@ class WorkflowRun:
         self.result: ActionResult | None = None
         self.stop_requested = False
         self._current_action_run = None
+        self._continue_on_failure = False
         self._finalizing = False
         self._pending_actions: list = workflow.actions.copy()
         self._outcome = ActionResult(success=True, workflow=self)
@@ -138,6 +140,7 @@ class WorkflowRun:
         logger.info("ActionManager : advancing workflow run")
 
         request = self._pending_actions.pop(0)
+        self._continue_on_failure = request.continue_on_failure
 
         self._current_action_run = self.manager.queue(
             request.key,
@@ -146,7 +149,7 @@ class WorkflowRun:
         )
 
     def on_action_complete(self, action_run, result):
-        """Advance after success, or stop after failure."""
+        """Advance after success or an allowed failure."""
         if not self.active:
             return
 
@@ -163,7 +166,7 @@ class WorkflowRun:
             self.manager._finish_workflow(self, outcome)
             return
 
-        if not result.success:
+        if not result.success and not self._continue_on_failure:
             # Action failed, let's cleanup
             self._finalize_worflow(result)
             return
@@ -388,7 +391,10 @@ class ActionManager:
                 actions=[
                     ActionRequest(
                         key=request["key"],
-                        params=request.get("params")
+                        params=request.get("params"),
+                        continue_on_failure=request.get(
+                            "continue_on_failure", False
+                        )
                     )
                     for request in requests
                 ]

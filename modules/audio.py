@@ -9,12 +9,14 @@ It does not detect voices.
 
 import logging
 import math
-import os.path
-import sounddevice as sd
 import struct
 import threading
 from functools import partial
 from time import sleep
+
+import sounddevice as sd
+
+from modules.action_manager import ActionResult
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +68,20 @@ class AudioManager:
             AudioManager.enabled = False
 
     def register_actions(self):
-        pass
+        to_register = [
+            (
+                self.start_mic_check,
+                "audio.mic_check.start"
+            ),
+            (
+                self.stop_mic_check,
+                "audio.mic_check.stop"
+            )
+        ]
+
+        self.managers["action_manager"].register_multiple_methods(
+            self, to_register
+        )
 
     # =============================
     # Internal methods
@@ -133,13 +148,13 @@ class AudioManager:
             block, overflowed = stream.read(self.INPUT_FRAMES_PER_BLOCK)
             if overflowed:
                 logger.warning("AudioManager : input overflow while listening")
-        except (IOError, OSError) as e:
+        except (OSError, sd.PortAudioError) as e:
             self.errorcount += 1
             logger.error(
                 f"AudioManager : {self.errorcount} error(s) "
                 f"while listening: {e}"
             )
-            self.noisycount = 1
+            self.noisycount = 0
             return
 
         amplitude = self._get_rms(block)
@@ -188,28 +203,40 @@ class AudioManager:
         self.route_call("gui_manager", "show_error", 107)
 
     def _open_mic_stream(self, num_channels: int = 1):
-        stream = None
+        """Open a microphone stream with a fallback to mono."""
+        channel_options = [num_channels]
+        if num_channels != 1:
+            channel_options.append(1)
 
-        def do_open_stream(num_c):
-            stream = sd.RawInputStream(
-                blocksize=self.INPUT_FRAMES_PER_BLOCK,
-                channels=num_c,
-                dtype=self.FORMAT
-            )
-            stream.start()
-            return stream
+        for channels in channel_options:
+            stream = None
 
-        try:
-            stream = do_open_stream(num_channels)
-        except OSError:
-            if  num_channels != 1:
-                # Try to change to one channel
-                num_channels = 1
-                stream = do_open_stream(1)
+            try:
+                stream = sd.RawInputStream(
+                    blocksize=self.INPUT_FRAMES_PER_BLOCK,
+                    channels=channels,
+                    dtype=self.FORMAT
+                )
+                stream.start()
+                return stream
+            except (OSError, sd.PortAudioError):
+                if stream is not None:
+                    stream.close()
+
+                logger.exception(
+                    "AudioManager : can't open mic stream with "
+                    f"{channels} channel(s)"
+                )
+
+        return None
+
+    def _return_mic_check(self, success=True, error=None, on_complete=None):
+        """Finalize either start_mic_check or stop_mic_check."""
+        if on_complete is not None:
+            if success:
+                on_complete(ActionResult(success=True))
             else:
-                logging.exception("AudioManager : can't open mic stream")
-
-        return stream
+                on_complete(ActionResult(success=False, error=error))
 
     def _start_timer(self):
         with self._lock:
@@ -236,23 +263,37 @@ class AudioManager:
     # =============================
     # Public methods
     # =============================
-    def start_mic_check(self):
+    def start_mic_check(self, on_complete=None):
         if not AudioManager.enabled:
             self.sound_detected(force_detection=True)
+            self._return_mic_check(on_complete=on_complete)
             return
 
         with self._lock:
             if self.mic_check_passed:
+                self._return_mic_check(on_complete=on_complete)
                 return
 
             if self.listening and self.stream is not None:
                 # Already listening, only start timer
                 self._start_timer()
+                self._return_mic_check(on_complete=on_complete)
                 return
 
             logger.info("AudioManager : starting mic check")
-            self.listening = True
             self.stream = self._open_mic_stream(self.CHANNELS)
+
+            if self.stream is None:
+                self.sound_detected(force_detection=True)
+                self.route_call("gui_manager", "show_error", 107)
+                self._return_mic_check(
+                    success=False,
+                    error="No open stream",
+                    on_complete=on_complete
+                )
+                return
+
+            self.listening = True
 
             if self.thread is None or not self.thread.is_alive():
                 self.thread = threading.Thread(
@@ -263,8 +304,14 @@ class AudioManager:
                 self.thread.start()
 
             self._start_timer()
+            self._return_mic_check(on_complete=on_complete)
 
-    def stop_mic_check(self):
+    def stop_mic_check(self, on_complete=None):
+        if not self.listening:
+            logger.info("AudioManager : no mic check to stop")
+            self._return_mic_check(on_complete=on_complete)
+            return
+
         with self._lock:
             logger.info("AudioManager : stopping mic check")
             self.listening = False
@@ -294,6 +341,8 @@ class AudioManager:
             # Thread is joined when leaving the page, so it should always
             # be called from the main thread
             self.thread.join(timeout=5)
+
+        self._return_mic_check(on_complete=on_complete)
 
     def sound_detected(self, force_detection=False):
         with self._lock:
