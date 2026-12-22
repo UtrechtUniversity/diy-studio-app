@@ -5,7 +5,8 @@ import logging
 import threading
 from collections import deque
 
-from modules.action_manager import ActionResult, Workflow
+from modules.action_manager import Workflow
+from modules.action_models import ActionResult
 from modules.gui import Navigate
 from modules.states import (
     Action,

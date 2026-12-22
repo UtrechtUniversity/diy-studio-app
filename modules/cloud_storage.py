@@ -15,7 +15,7 @@ from concurrent.futures import CancelledError as FutureCancelledError
 from concurrent.futures import TimeoutError as FutureTimeoutError
 from os.path import join
 
-from modules.action_manager import ActionResult
+from modules.action_models import ActionResult
 from modules.backends.cloud_storage import Action
 from modules.backends.cloud_storage.onedrive import OneDriveStorage
 from modules.backends.cloud_storage.storage_base import CloudStorageDirContent

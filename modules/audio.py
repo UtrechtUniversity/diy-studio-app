@@ -16,7 +16,7 @@ from time import sleep
 
 import sounddevice as sd
 
-from modules.action_manager import ActionResult
+from modules.action_models import ActionResult
 
 logger = logging.getLogger(__name__)
 

@@ -20,7 +20,7 @@ import psutil
 import pywinctl as window_manager
 import requests
 
-from modules.action_manager import ActionResult
+from modules.action_models import ActionResult
 from modules.backends.recorder import Action as RecAction
 from modules.browser import Browser
 from modules.gui_pages.base import PageBase

@@ -12,7 +12,7 @@ on Windows through the win32 COM interface.
 
 import logging
 
-from modules.action_manager import ActionResult
+from modules.action_models import ActionResult
 from modules.backends.presentation import Action
 from modules.backends.presentation.powerpoint import PowerPointApp
 from modules.backends.recorder import PresenterPosition

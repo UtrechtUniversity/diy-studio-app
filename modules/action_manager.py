@@ -32,17 +32,9 @@ from modules.action_catalogue import (
     PROPERTIES_CATALOGUE,
     WORKFLOW_CATALOGUE,
 )
-from modules.action_models import Compare, Condition
+from modules.action_models import ActionRequest, ActionResult, Compare, Condition
 
 logger = logging.getLogger(__name__)
-
-
-class ActionRequest:
-    """Describes an action and its parameters."""
-    def __init__(self, key, params=None, continue_on_failure=False):
-        self.key = key
-        self.params = dict(params) if params is not None else {}
-        self.continue_on_failure = continue_on_failure
 
 
 _COMPARISONS = {
@@ -191,14 +183,6 @@ class WorkflowRun:
             return
 
         self.stop_requested = True
-
-
-
-@dataclass
-class ActionResult:
-    success: bool = False
-    workflow: WorkflowRun | None = None
-    error: str | None = None
 
 
 class Action:

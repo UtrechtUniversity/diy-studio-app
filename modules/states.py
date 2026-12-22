@@ -4,7 +4,8 @@
 from enum import Enum
 from typing import TYPE_CHECKING
 
-from modules.action_manager import ActionRequest, Workflow
+from modules.action_manager import Workflow
+from modules.action_models import ActionRequest
 from modules.backends.cloud_storage import Action as CloudStorageAction
 from modules.gui import Pages
 from modules.gui_pages.menu import ButtonsMenu

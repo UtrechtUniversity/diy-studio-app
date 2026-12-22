@@ -3,7 +3,7 @@
 
 import logging
 
-from modules.action_manager import ActionResult
+from modules.action_models import ActionResult
 from modules.backends.control_panel.stream_deck import StreamDeck
 
 logger = logging.getLogger(__name__)

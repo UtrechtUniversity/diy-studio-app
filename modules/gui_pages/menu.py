@@ -8,7 +8,7 @@ import customtkinter as ctk
 import pywinstyles
 from PIL import Image
 
-from modules.action_manager import ActionResult
+from modules.action_models import ActionResult
 
 if TYPE_CHECKING:
     from modules.gui import GuiManager

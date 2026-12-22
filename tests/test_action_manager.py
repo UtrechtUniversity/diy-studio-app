@@ -5,12 +5,8 @@ from threading import Thread
 
 import pytest
 
-from modules.action_manager import (
-    ActionManager,
-    ActionRequest,
-    ActionResult,
-    Workflow,
-)
+from modules.action_manager import ActionManager, Workflow
+from modules.action_models import ActionRequest, ActionResult
 
 
 class FakeGuiQueue:

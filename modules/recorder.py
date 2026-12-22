@@ -39,7 +39,7 @@ import subprocess
 import threading
 from functools import partial
 
-from modules.action_manager import ActionResult
+from modules.action_models import ActionResult
 from modules.backends.recorder import Action, PresenterPosition
 from modules.backends.recorder.obs import ObsRecorder
 
