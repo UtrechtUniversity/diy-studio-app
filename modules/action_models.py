@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from typing import TYPE_CHECKING
 
@@ -12,19 +12,24 @@ class ActionProperties:
     params: list
 
 
+@dataclass
 class ActionRequest:
-    """Describes an action, its parameters and its failure policy."""
+    """Describes an action, its parameters and its failure policy.
 
-    def __init__(self, key, params=None, continue_on_failure=False):
-        self.key = key
-        self.params = dict(params) if params is not None else {}
-        self.continue_on_failure = continue_on_failure
+    repr=False hides params from logging as it might carry
+    sensitive information.
+    """
+    key: str
+    params: dict | None = field(default=None, repr=False)
+    continue_on_failure: bool = False
+
+    def __post_init__(self):
+        self.params = dict(self.params) if self.params is not None else {}
 
 
 @dataclass
 class ActionResult:
     """Report the outcome of an action or workflow."""
-
     success: bool = False
     workflow: WorkflowRun | None = None
     error: str | None = None
